@@ -31,7 +31,8 @@ import {
   LayoutTemplate,
   Command,
   Calendar,
-  Mail
+  Mail,
+  Layers
 } from 'lucide-react'
 
 const NAV_SECTIONS = [
@@ -55,6 +56,7 @@ const NAV_SECTIONS = [
     items: [
       { path: '/admin/revenue', label: 'Revenue', icon: DollarSign },
       { path: '/admin/monthly-stats', label: 'Monthly Stats', icon: Calendar },
+      { path: '/admin/nexus-atlas', label: 'NEXUS_ATLAS', icon: Layers },
       { path: '/admin/analytics', label: 'Analytics', icon: TrendingUp },
       { path: '/admin/leaderboard', label: 'Leaderboard', icon: Trophy },
       { path: '/admin/milestones', label: 'Milestones', icon: Crown },

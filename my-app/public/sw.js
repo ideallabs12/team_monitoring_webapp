@@ -13,6 +13,17 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// PWA Fetch Handler: Required by Chromium / Android Chrome for WebAPK app installation
+self.addEventListener('fetch', (event) => {
+  // Pass-through fetch for regular network traffic
+  event.respondWith(
+    fetch(event.request).catch((err) => {
+      // Offline fallback can be served from cache if available
+      return caches.match(event.request);
+    })
+  );
+});
+
 // Listen for incoming Push Notifications from Web Push Server (Apple APNs / Google FCM)
 self.addEventListener('push', (event) => {
   let data = {};

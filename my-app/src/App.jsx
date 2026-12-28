@@ -44,6 +44,7 @@ import AdminHome from './pages/admin/AdminHome'
 import AdminTeams from './pages/admin/AdminTeams'
 import AdminRevenue from './pages/admin/AdminRevenue'
 import AdminMonthlyStats from './pages/admin/AdminMonthlyStats'
+import NexusAtlas from './pages/admin/NexusAtlas'
 import AdminDis from './pages/admin/AdminDis'
 import AdminSettings from './pages/admin/AdminSettings'
 import AdminUsers from './pages/admin/AdminUsers'
@@ -495,6 +496,7 @@ function App() {
           <Route path="users/:id" element={<AdminUserControlPanel />} />
           <Route path="revenue" element={<AdminRevenue />} />
           <Route path="monthly-stats" element={<AdminMonthlyStats />} />
+          <Route path="nexus-atlas" element={<NexusAtlas />} />
           <Route path="dis" element={<AdminDis />} />
           <Route path="analytics" element={<AdminAnalytics />} />
           

@@ -10,7 +10,9 @@ import {
   ShieldCheck,
   Radio,
   Sparkles,
-  Info
+  Info,
+  Download,
+  AppWindow
 } from 'lucide-react'
 import { supabase } from '../../supabaseClient'
 import {
@@ -31,12 +33,40 @@ export default function UserPushNotifications({ user }) {
   const [actionLoading, setActionLoading] = useState(false)
   const [testing, setTesting] = useState(false)
   const [feedback, setFeedback] = useState({ type: '', text: '' })
+  const [installPrompt, setInstallPrompt] = useState(null)
+  const [isInstalled, setIsInstalled] = useState(
+    typeof window !== 'undefined' &&
+    (window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches)
+  )
 
   const isIOS = deviceType === 'ios'
-  const isPWA = typeof window !== 'undefined' && (window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches)
+  const isAndroid = deviceType === 'android'
 
   useEffect(() => {
     checkStatus()
+
+    const handleBeforeInstall = (e) => {
+      // Prevent browser's mini-infobar on mobile
+      e.preventDefault()
+      setInstallPrompt(e)
+    }
+
+    const handleAppInstalled = () => {
+      setIsInstalled(true)
+      setInstallPrompt(null)
+      setFeedback({
+        type: 'success',
+        text: '🎉 All-Hands has been installed as a native app on your device!'
+      })
+    }
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall)
+    window.addEventListener('appinstalled', handleAppInstalled)
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall)
+      window.removeEventListener('appinstalled', handleAppInstalled)
+    }
   }, [user])
 
   async function checkStatus() {
@@ -104,6 +134,27 @@ export default function UserPushNotifications({ user }) {
       setFeedback({ type: 'error', text: err.message || 'Failed to unregister.' })
     } finally {
       setActionLoading(false)
+    }
+  }
+
+  async function handleInstallApp() {
+    if (!installPrompt) {
+      // Fallback instruction
+      setFeedback({
+        type: 'info',
+        text: 'To install on Android: tap the 3 dots (⋮) in the top right corner of Chrome and tap "Install app".'
+      })
+      return
+    }
+
+    try {
+      installPrompt.prompt()
+      const { outcome } = await installPrompt.userChoice
+      if (outcome === 'accepted') {
+        setInstallPrompt(null)
+      }
+    } catch (err) {
+      console.error('Install prompt error:', err)
     }
   }
 
@@ -271,7 +322,7 @@ export default function UserPushNotifications({ user }) {
               gap: '6px'
             }}>
               <Smartphone size={14} style={{ color: 'var(--apple-accent-blue)' }} />
-              {deviceType}
+              {deviceType} {isInstalled ? '• App Installed' : ''}
             </span>
           </div>
 
@@ -307,28 +358,81 @@ export default function UserPushNotifications({ user }) {
             color: '#ff453a',
             lineHeight: '1.5'
           }}>
-            <strong>Notifications are blocked in your browser:</strong> Click the lock or settings icon next to the URL in your browser address bar and set <em>Notifications</em> to <strong>Allow</strong>, then refresh this page.
+            <strong>Notifications are blocked in your browser:</strong> Click the lock or tune icon in Chrome&apos;s address bar and set <em>Notifications</em> to <strong>Allow</strong>, then refresh.
           </div>
         )}
 
-        {/* iOS Notice if not installed as PWA */}
-        {isIOS && !isPWA && (
+        {/* PWA App Install Card (If prompt ready or Android browser) */}
+        {!isInstalled && (
           <div style={{
-            marginTop: '16px',
-            padding: '14px',
-            borderRadius: '10px',
-            background: 'rgba(0, 113, 227, 0.08)',
+            marginTop: '20px',
+            padding: '16px 20px',
+            borderRadius: '14px',
+            background: 'linear-gradient(135deg, rgba(0, 113, 227, 0.08), rgba(139, 92, 246, 0.08))',
             border: '1px solid rgba(0, 113, 227, 0.25)',
-            fontSize: '0.82rem',
-            color: 'var(--apple-text-secondary)',
-            lineHeight: '1.5'
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px'
           }}>
-            <strong style={{ color: '#fff' }}>iPhone/iPad Tip:</strong> To receive push notifications on iOS, tap the Safari <strong>Share</strong> button (box with arrow) and choose <strong>&ldquo;Add to Home Screen&rdquo;</strong>, then open the app from your Home Screen.
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <AppWindow size={20} style={{ color: 'var(--apple-accent-blue)' }} />
+              <div>
+                <div style={{ fontWeight: '600', fontSize: '0.92rem', color: '#fff' }}>
+                  Install All-Hands as an App
+                </div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--apple-text-secondary)', marginTop: '2px' }}>
+                  Runs in standalone full-screen with its own home screen icon and faster access.
+                </div>
+              </div>
+            </div>
+
+            {installPrompt ? (
+              <button
+                onClick={handleInstallApp}
+                className="apple-btn apple-btn-primary"
+                style={{
+                  width: '100%',
+                  padding: '10px 16px',
+                  fontSize: '0.9rem',
+                  fontWeight: '600',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  borderRadius: '10px'
+                }}
+              >
+                <Download size={16} /> Install App on this Device
+              </button>
+            ) : (
+              <div style={{
+                fontSize: '0.82rem',
+                color: 'var(--apple-text-secondary)',
+                padding: '8px 12px',
+                background: 'rgba(255, 255, 255, 0.03)',
+                borderRadius: '8px',
+                lineHeight: '1.5'
+              }}>
+                {isAndroid ? (
+                  <span>
+                    👉 To install: Tap the <strong>three dots (⋮)</strong> in Chrome&apos;s top right corner and tap <strong>&ldquo;Install app&rdquo;</strong> (or &ldquo;Add to Home screen&rdquo;).
+                  </span>
+                ) : isIOS ? (
+                  <span>
+                    👉 On iPhone/iPad: Tap the Safari <strong>Share</strong> button (square with arrow) and tap <strong>&ldquo;Add to Home Screen&rdquo;</strong>.
+                  </span>
+                ) : (
+                  <span>
+                    👉 On Desktop: Click the <strong>Install</strong> icon in Chrome&apos;s address bar to install on your computer.
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Main Action Button */}
-        <div style={{ marginTop: '28px' }}>
+        {/* Main Push Registration Action Button */}
+        <div style={{ marginTop: '24px' }}>
           {!isSubscribed ? (
             <button
               onClick={handleRegister}
@@ -421,4 +525,3 @@ export default function UserPushNotifications({ user }) {
     </div>
   )
 }
-
