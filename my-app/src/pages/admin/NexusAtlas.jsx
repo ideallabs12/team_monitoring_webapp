@@ -61,6 +61,8 @@ const ATLAS_USER_IDS = [
   '0b7cfdf5-35bc-4453-94c7-def531d01221', // abhinaya devi
 ]
 
+const PROSUMMITS_VIZAG_TEAM_ID = 'db869c92-b1db-4ed0-babc-9e39049fd277'
+
 const fmtCurrency = (n) =>
   `$${Number(n || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
@@ -92,7 +94,7 @@ export default function NexusAtlas() {
     async function loadData() {
       try {
         const [profilesRes, teamsRes, revData] = await Promise.all([
-          supabase.from('profiles').select('id, first_name, last_name, email, team_id, secondary_team_id, platform_role'),
+          supabase.from('profiles').select('id, first_name, last_name, email, team_id, secondary_team_id, platform_role, is_deactivated'),
           supabase.from('teams').select('id, name'),
           fetchAllMonthlyRevenues()
         ])
@@ -199,17 +201,58 @@ export default function NexusAtlas() {
     }
   }
 
+  // Dynamically resolve active non-admin PROSUMMITS_VIZAG members
+  const prosummitsVizagIds = useMemo(() => {
+    const excluded = new Set([...NEXUS_USER_IDS, ...ATLAS_USER_IDS])
+    const vizagTeam = teams.find(
+      t => t.id === PROSUMMITS_VIZAG_TEAM_ID || (t.name || '').trim().toUpperCase() === 'PROSUMMITS_VIZAG'
+    )
+    const targetTeamId = vizagTeam?.id || PROSUMMITS_VIZAG_TEAM_ID
+    return profiles
+      .filter(p =>
+        !p.is_deactivated &&
+        p.platform_role !== 'admin' &&
+        !excluded.has(p.id) &&
+        (p.team_id === targetTeamId || p.secondary_team_id === targetTeamId)
+      )
+      .map(p => p.id)
+  }, [profiles, teams])
+
+  // All remaining active non-admin members not in NEXUS, ATLAS, or PROSUMMITS_VIZAG
+  const otherUserIds = useMemo(() => {
+    const assigned = new Set([...NEXUS_USER_IDS, ...ATLAS_USER_IDS, ...prosummitsVizagIds])
+    return profiles
+      .filter(p =>
+        !p.is_deactivated &&
+        p.platform_role !== 'admin' &&
+        !assigned.has(p.id)
+      )
+      .map(p => p.id)
+  }, [profiles, prosummitsVizagIds])
+
   const nexus = useMemo(() => buildGroupData(NEXUS_USER_IDS), [profileMap, teamMap, revenueByUser])
   const atlas = useMemo(() => buildGroupData(ATLAS_USER_IDS), [profileMap, teamMap, revenueByUser])
+  const vizag = useMemo(() => buildGroupData(prosummitsVizagIds), [prosummitsVizagIds, profileMap, teamMap, revenueByUser])
+  const other = useMemo(() => buildGroupData(otherUserIds), [otherUserIds, profileMap, teamMap, revenueByUser])
 
-  const combinedTotal = nexus.total + atlas.total
-  const nexusShare = combinedTotal > 0 ? (nexus.total / combinedTotal) * 100 : 50
-  const atlasShare = combinedTotal > 0 ? (atlas.total / combinedTotal) * 100 : 50
-  const diffAmount = Math.abs(nexus.total - atlas.total)
-  const leader =
-    nexus.total > atlas.total ? 'NEXUS'
-    : atlas.total > nexus.total ? 'ATLAS'
-    : 'TIE'
+  const combinedTotal = nexus.total + atlas.total + vizag.total + other.total
+  const nexusShare = combinedTotal > 0 ? (nexus.total / combinedTotal) * 100 : 0
+  const atlasShare = combinedTotal > 0 ? (atlas.total / combinedTotal) * 100 : 0
+  const vizagShare = combinedTotal > 0 ? (vizag.total / combinedTotal) * 100 : 0
+  const otherShare = combinedTotal > 0 ? (other.total / combinedTotal) * 100 : 0
+
+  const rankedGroups = useMemo(() => {
+    return [
+      { key: 'NEXUS', label: 'NEXUS', total: nexus.total, color: '#3b82f6' },
+      { key: 'ATLAS', label: 'ATLAS', total: atlas.total, color: '#10b981' },
+      { key: 'VIZAG', label: 'PROSUMMITS VIZAG', total: vizag.total, color: '#f59e0b' },
+      { key: 'OTHER', label: 'OTHER', total: other.total, color: '#8b5cf6' },
+    ].sort((a, b) => b.total - a.total)
+  }, [nexus.total, atlas.total, vizag.total, other.total])
+
+  const isTie = rankedGroups[0].total === rankedGroups[1].total
+  const leader = isTie || rankedGroups[0].total === 0 ? null : rankedGroups[0]
+  const leadDiff = leader ? rankedGroups[0].total - rankedGroups[1].total : 0
 
   const periodLabel = viewMode === 'all' ? 'All Time' : formatRevenueMonth(selectedMonth)
 
@@ -221,6 +264,14 @@ export default function NexusAtlas() {
   const filteredAtlasMembers = useMemo(
     () => (q ? atlas.members.filter(m => m.name.toLowerCase().includes(q) || m.team.toLowerCase().includes(q)) : atlas.members),
     [atlas.members, q]
+  )
+  const filteredVizagMembers = useMemo(
+    () => (q ? vizag.members.filter(m => m.name.toLowerCase().includes(q) || m.team.toLowerCase().includes(q)) : vizag.members),
+    [vizag.members, q]
+  )
+  const filteredOtherMembers = useMemo(
+    () => (q ? other.members.filter(m => m.name.toLowerCase().includes(q) || m.team.toLowerCase().includes(q)) : other.members),
+    [other.members, q]
   )
 
   if (loading) {
@@ -375,11 +426,11 @@ export default function NexusAtlas() {
         </div>
       </div>
 
-      {/* ── Top Comparison Cards (NEXUS vs ATLAS) ── */}
+      {/* ── Top Comparison Cards (NEXUS vs ATLAS vs PROSUMMITS VIZAG vs OTHER) ── */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
           gap: '16px',
           marginBottom: '16px'
         }}
@@ -391,7 +442,7 @@ export default function NexusAtlas() {
           accentSoft="rgba(59, 130, 246, 0.12)"
           data={nexus}
           sharePct={nexusShare}
-          isLeading={leader === 'NEXUS'}
+          isLeading={leader?.key === 'NEXUS'}
         />
 
         {/* ATLAS Summary Card */}
@@ -401,7 +452,27 @@ export default function NexusAtlas() {
           accentSoft="rgba(16, 185, 129, 0.12)"
           data={atlas}
           sharePct={atlasShare}
-          isLeading={leader === 'ATLAS'}
+          isLeading={leader?.key === 'ATLAS'}
+        />
+
+        {/* PROSUMMITS VIZAG Summary Card */}
+        <GroupSummaryCard
+          title="PROSUMMITS VIZAG"
+          accent="#f59e0b"
+          accentSoft="rgba(245, 158, 11, 0.12)"
+          data={vizag}
+          sharePct={vizagShare}
+          isLeading={leader?.key === 'VIZAG'}
+        />
+
+        {/* OTHER Summary Card */}
+        <GroupSummaryCard
+          title="OTHER"
+          accent="#8b5cf6"
+          accentSoft="rgba(139, 92, 246, 0.12)"
+          data={other}
+          sharePct={otherShare}
+          isLeading={leader?.key === 'OTHER'}
         />
       </div>
 
@@ -432,12 +503,12 @@ export default function NexusAtlas() {
           </div>
 
           <div style={{ fontSize: '0.84rem', color: 'var(--apple-text-secondary)', fontWeight: '500' }}>
-            {leader === 'TIE' ? (
-              <span>Both groups are tied</span>
+            {!leader ? (
+              <span>{combinedTotal === 0 ? 'No revenue recorded for this period' : 'Top groups are tied'}</span>
             ) : (
               <span>
-                <strong style={{ color: leader === 'NEXUS' ? '#3b82f6' : '#10b981' }}>{leader}</strong> leads by{' '}
-                <strong style={{ color: 'var(--apple-text-primary)' }}>{fmtCurrency(diffAmount)}</strong>
+                <strong style={{ color: leader.color }}>{leader.label}</strong> leads {rankedGroups[1].label} by{' '}
+                <strong style={{ color: 'var(--apple-text-primary)' }}>{fmtCurrency(leadDiff)}</strong>
               </span>
             )}
           </div>
@@ -469,12 +540,30 @@ export default function NexusAtlas() {
             }}
             title={`ATLAS: ${atlasShare.toFixed(1)}%`}
           />
+          <div
+            style={{
+              width: `${vizagShare}%`,
+              background: 'linear-gradient(90deg, #d97706, #fbbf24)',
+              transition: 'width 0.4s ease'
+            }}
+            title={`PROSUMMITS VIZAG: ${vizagShare.toFixed(1)}%`}
+          />
+          <div
+            style={{
+              width: `${otherShare}%`,
+              background: 'linear-gradient(90deg, #7c3aed, #a78bfa)',
+              transition: 'width 0.4s ease'
+            }}
+            title={`OTHER: ${otherShare.toFixed(1)}%`}
+          />
         </div>
 
         <div
           style={{
             display: 'flex',
+            flexWrap: 'wrap',
             justifyContent: 'space-between',
+            gap: '10px',
             marginTop: '8px',
             fontSize: '0.78rem',
             fontWeight: '600'
@@ -482,6 +571,8 @@ export default function NexusAtlas() {
         >
           <span style={{ color: '#3b82f6' }}>NEXUS ({nexusShare.toFixed(1)}%)</span>
           <span style={{ color: '#10b981' }}>ATLAS ({atlasShare.toFixed(1)}%)</span>
+          <span style={{ color: '#f59e0b' }}>PROSUMMITS VIZAG ({vizagShare.toFixed(1)}%)</span>
+          <span style={{ color: '#8b5cf6' }}>OTHER ({otherShare.toFixed(1)}%)</span>
         </div>
       </div>
 
@@ -522,7 +613,7 @@ export default function NexusAtlas() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
           gap: '18px',
           alignItems: 'start'
         }}
@@ -543,6 +634,24 @@ export default function NexusAtlas() {
           total={atlas.total}
           totalCount={atlas.count}
           members={filteredAtlasMembers}
+        />
+
+        <MemberContributionTable
+          title="PROSUMMITS VIZAG"
+          accent="#f59e0b"
+          accentSoft="rgba(245, 158, 11, 0.12)"
+          total={vizag.total}
+          totalCount={vizag.count}
+          members={filteredVizagMembers}
+        />
+
+        <MemberContributionTable
+          title="OTHER"
+          accent="#8b5cf6"
+          accentSoft="rgba(139, 92, 246, 0.12)"
+          total={other.total}
+          totalCount={other.count}
+          members={filteredOtherMembers}
         />
       </div>
     </div>
