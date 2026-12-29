@@ -166,7 +166,7 @@ export default function AdminRevenue() {
     const d = new Date()
     return toRevenueMonthString(d.getFullYear(), d.getMonth())
   }, [])
-  
+
   const currentMonthTotal = useMemo(() => {
     return sumRevenues(nonAdminRevenues.filter(r => normalizeMonth(r.revenue_month) === currentMonthStr))
   }, [nonAdminRevenues, currentMonthStr])
@@ -180,17 +180,17 @@ export default function AdminRevenue() {
   ]
 
   const teamAverages = useMemo(() => {
-    const filtered = includeCurrentMonth 
+    const filtered = includeCurrentMonth
       ? filterRevenuesByPeriod(nonAdminRevenues, averagePeriod)
       : filterRevenuesByCompletedPeriod(nonAdminRevenues, averagePeriod)
 
     return teams.map(team => {
       const teamRevs = filtered.filter(r => r.team_id === team.id)
       const sum = sumRevenues(teamRevs)
-      
+
       const divisor = calculateDivisor(nonAdminRevenues, averagePeriod, includeCurrentMonth)
       const average = sum / divisor
-      
+
       return {
         teamId: team.id,
         teamName: team.name,
@@ -212,10 +212,10 @@ export default function AdminRevenue() {
   ]
 
   const teamRevenues = useMemo(() => {
-    const filteredRevenues = leaderboardPeriod > 0 
-      ? filterRevenuesByPeriod(nonAdminRevenues, leaderboardPeriod) 
+    const filteredRevenues = leaderboardPeriod > 0
+      ? filterRevenuesByPeriod(nonAdminRevenues, leaderboardPeriod)
       : nonAdminRevenues
-      
+
     return teams.map(team => {
       const periodSum = sumRevenues(filteredRevenues.filter(r => r.team_id === team.id))
       return { ...team, totalRevenue: periodSum }
@@ -230,7 +230,7 @@ export default function AdminRevenue() {
     return months.map(m => {
       const monthlyRevs = nonAdminRevenues.filter(r => normalizeMonth(r.revenue_month) === m)
       const totalActual = sumRevenues(monthlyRevs)
-      
+
       const totalExpected = nonAdminProfiles.reduce((sum, member) => {
         return sum + getEffectiveTargetAmount(targets, member.id, member.team_id, m)
       }, 0)
@@ -331,15 +331,15 @@ export default function AdminRevenue() {
       </div>
 
       {/* ===== SPECIAL TOP STATS GRID ===== */}
-      <div style={{ 
-        display: 'grid', 
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', 
-        gap: '24px', 
-        marginBottom: '28px' 
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
+        gap: '24px',
+        marginBottom: '28px'
       }}>
-        
+
         {/* Special This Month Revenue Card */}
-        <div className="apple-card" style={{ 
+        <div className="apple-card" style={{
           background: 'linear-gradient(135deg, rgba(255, 159, 10, 0.15) 0%, rgba(255, 45, 85, 0.1) 100%)',
           border: '1px solid rgba(255, 159, 10, 0.3)',
           display: 'flex',
@@ -365,7 +365,7 @@ export default function AdminRevenue() {
         </div>
 
         {/* Special All Time Revenue Card */}
-        <div className="apple-card" style={{ 
+        <div className="apple-card" style={{
           background: 'linear-gradient(135deg, rgba(52, 211, 153, 0.15) 0%, rgba(0, 113, 227, 0.1) 100%)',
           border: '1px solid rgba(52, 211, 153, 0.3)',
           display: 'flex',
@@ -391,7 +391,7 @@ export default function AdminRevenue() {
         </div>
 
         {/* Special 12-Month Revenue Card */}
-        <div className="apple-card" style={{ 
+        <div className="apple-card" style={{
           background: 'linear-gradient(135deg, rgba(0, 113, 227, 0.15) 0%, rgba(175, 82, 222, 0.1) 100%)',
           border: '1px solid rgba(0, 113, 227, 0.3)',
           display: 'flex',
@@ -540,7 +540,7 @@ export default function AdminRevenue() {
               box-shadow: 0 0 10px rgba(255, 255, 255, 0.05);
             }
           `}</style>
-          
+
           {(() => {
             const oldestSix = company12MonthTrend.slice(0, 6)
             const newestSix = company12MonthTrend.slice(6, 12)
@@ -548,60 +548,61 @@ export default function AdminRevenue() {
               oldestSix,
               newestSix
             ].map((group, groupIndex) => (
-            <div key={`group-${groupIndex}`} style={{
-              flex: '0 0 100%',
-              scrollSnapAlign: 'start',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gridTemplateRows: 'repeat(2, auto)',
-              gap: '12px'
-            }}>
-              {group.map((d, i) => {
-                const pct = companyMaxMonthRevenue > 0 ? (d.actual / companyMaxMonthRevenue) * 100 : 0
-                const isCurrentMonth = groupIndex === 1 && i === 5
-                
-                return (
-                  <div key={d.key} style={{
-                    background: isCurrentMonth ? 'rgba(0, 113, 227, 0.08)' : 'rgba(255,255,255,0.02)',
-                    border: `1px solid ${isCurrentMonth ? 'rgba(0, 113, 227, 0.25)' : 'rgba(255,255,255,0.06)'}`,
-                    borderRadius: '12px',
-                    padding: '14px 12px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px'
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.68rem', color: 'var(--apple-text-secondary)', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                        {d.month}
-                      </span>
-                      {isCurrentMonth && (
-                        <span className="apple-badge apple-badge-blue" style={{ fontSize: '0.55rem', padding: '1px 4px' }}>MTD</span>
-                      )}
-                    </div>
-                    {/* Mini progress bar */}
-                    <div style={{ height: '3px', background: 'rgba(255,255,255,0.06)', borderRadius: '2px', overflow: 'hidden' }}>
-                      <div style={{
-                        height: '100%',
-                        width: `${pct}%`,
-                        background: d.actual > 0 ? 'var(--apple-accent-blue)' : 'transparent',
-                        borderRadius: '2px',
-                        transition: 'width 0.5s ease'
-                      }} />
-                    </div>
-                    <div style={{
-                      fontSize: '0.92rem',
-                      fontWeight: '700',
-                      color: d.actual > 0 ? 'var(--apple-text-primary)' : 'var(--apple-text-secondary)'
+              <div key={`group-${groupIndex}`} style={{
+                flex: '0 0 100%',
+                scrollSnapAlign: 'start',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gridTemplateRows: 'repeat(2, auto)',
+                gap: '12px'
+              }}>
+                {group.map((d, i) => {
+                  const pct = companyMaxMonthRevenue > 0 ? (d.actual / companyMaxMonthRevenue) * 100 : 0
+                  const isCurrentMonth = groupIndex === 1 && i === 5
+
+                  return (
+                    <div key={d.key} style={{
+                      background: isCurrentMonth ? 'rgba(0, 113, 227, 0.08)' : 'rgba(255,255,255,0.02)',
+                      border: `1px solid ${isCurrentMonth ? 'rgba(0, 113, 227, 0.25)' : 'rgba(255,255,255,0.06)'}`,
+                      borderRadius: '12px',
+                      padding: '14px 12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px'
                     }}>
-                      {d.actual > 0
-                        ? `$${d.actual.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
-                        : '—'}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.68rem', color: 'var(--apple-text-secondary)', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                          {d.month}
+                        </span>
+                        {isCurrentMonth && (
+                          <span className="apple-badge apple-badge-blue" style={{ fontSize: '0.55rem', padding: '1px 4px' }}>MTD</span>
+                        )}
+                      </div>
+                      {/* Mini progress bar */}
+                      <div style={{ height: '3px', background: 'rgba(255,255,255,0.06)', borderRadius: '2px', overflow: 'hidden' }}>
+                        <div style={{
+                          height: '100%',
+                          width: `${pct}%`,
+                          background: d.actual > 0 ? 'var(--apple-accent-blue)' : 'transparent',
+                          borderRadius: '2px',
+                          transition: 'width 0.5s ease'
+                        }} />
+                      </div>
+                      <div style={{
+                        fontSize: '0.92rem',
+                        fontWeight: '700',
+                        color: d.actual > 0 ? 'var(--apple-text-primary)' : 'var(--apple-text-secondary)'
+                      }}>
+                        {d.actual > 0
+                          ? `$${d.actual.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
+                          : '—'}
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
-            </div>
-          ))})()}
+                  )
+                })}
+              </div>
+            ))
+          })()}
         </div>
 
         {/* Summary row */}
@@ -701,10 +702,10 @@ export default function AdminRevenue() {
                   </div>
                   <div className="three-col-grid swipe-carousel-mobile" style={{ padding: '16px 20px' }}>
                     {activeStats.map(member => (
-                      <div key={member.id} style={{ 
-                        background: 'rgba(255, 255, 255, 0.02)', 
-                        border: '1px solid var(--apple-border)', 
-                        borderRadius: '12px', 
+                      <div key={member.id} style={{
+                        background: 'rgba(255, 255, 255, 0.02)',
+                        border: '1px solid var(--apple-border)',
+                        borderRadius: '12px',
                         padding: '16px',
                         display: 'flex',
                         flexDirection: 'column',
@@ -714,15 +715,15 @@ export default function AdminRevenue() {
                           <div style={{ color: 'var(--apple-text-primary)', fontWeight: '700', fontSize: '1.05rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {member.first_name} {member.last_name}
                           </div>
-                          <span style={{ 
-                            display: 'inline-block', 
-                            padding: '4px 10px', 
-                            background: member.achievement >= 100 ? 'rgba(48, 213, 200, 0.08)' : (member.achievement >= 50 ? 'rgba(255, 159, 10, 0.08)' : 'rgba(255, 59, 48, 0.08)'), 
-                            border: member.achievement >= 100 ? '1px solid rgba(48, 213, 200, 0.2)' : (member.achievement >= 50 ? '1px solid rgba(255, 159, 10, 0.2)' : '1px solid rgba(255, 59, 48, 0.2)'), 
-                            borderRadius: '6px', 
-                            color: member.achievement >= 100 ? 'var(--apple-accent-green)' : (member.achievement >= 50 ? 'var(--apple-accent-orange)' : 'var(--apple-accent-red)'), 
-                            fontWeight: '700', 
-                            fontSize: '0.85rem' 
+                          <span style={{
+                            display: 'inline-block',
+                            padding: '4px 10px',
+                            background: member.achievement >= 100 ? 'rgba(48, 213, 200, 0.08)' : (member.achievement >= 50 ? 'rgba(255, 159, 10, 0.08)' : 'rgba(255, 59, 48, 0.08)'),
+                            border: member.achievement >= 100 ? '1px solid rgba(48, 213, 200, 0.2)' : (member.achievement >= 50 ? '1px solid rgba(255, 159, 10, 0.2)' : '1px solid rgba(255, 59, 48, 0.2)'),
+                            borderRadius: '6px',
+                            color: member.achievement >= 100 ? 'var(--apple-accent-green)' : (member.achievement >= 50 ? 'var(--apple-accent-orange)' : 'var(--apple-accent-red)'),
+                            fontWeight: '700',
+                            fontSize: '0.85rem'
                           }}>
                             {member.expected > 0 ? `${member.achievement.toFixed(1)}%` : 'N/A'}
                           </span>
@@ -754,10 +755,10 @@ export default function AdminRevenue() {
                   </div>
                   <div className="three-col-grid swipe-carousel-mobile" style={{ padding: '16px 20px' }}>
                     {historicalStats.map(member => (
-                      <div key={member.id} style={{ 
-                        background: 'rgba(255, 255, 255, 0.01)', 
-                        border: '1px solid rgba(255, 255, 255, 0.05)', 
-                        borderRadius: '12px', 
+                      <div key={member.id} style={{
+                        background: 'rgba(255, 255, 255, 0.01)',
+                        border: '1px solid rgba(255, 255, 255, 0.05)',
+                        borderRadius: '12px',
                         padding: '16px',
                         display: 'flex',
                         flexDirection: 'column',
@@ -770,15 +771,15 @@ export default function AdminRevenue() {
                               {member.is_deactivated ? 'Former' : 'Transferred'}
                             </span>
                           </div>
-                          <span style={{ 
-                            display: 'inline-block', 
-                            padding: '4px 10px', 
-                            background: 'rgba(255, 255, 255, 0.03)', 
-                            border: '1px solid rgba(255, 255, 255, 0.08)', 
-                            borderRadius: '6px', 
-                            color: 'var(--apple-text-secondary)', 
-                            fontWeight: '600', 
-                            fontSize: '0.85rem' 
+                          <span style={{
+                            display: 'inline-block',
+                            padding: '4px 10px',
+                            background: 'rgba(255, 255, 255, 0.03)',
+                            border: '1px solid rgba(255, 255, 255, 0.08)',
+                            borderRadius: '6px',
+                            color: 'var(--apple-text-secondary)',
+                            fontWeight: '600',
+                            fontSize: '0.85rem'
                           }}>
                             {member.expected > 0 ? `${member.achievement.toFixed(1)}%` : 'N/A'}
                           </span>
@@ -849,7 +850,7 @@ export default function AdminRevenue() {
                   <div className="swipe-panel-enter-0">
                     {titleAndDropdowns}
                     {summaryCardsContent}
-                    
+
                     <div style={{ textAlign: 'center', marginTop: '20px', display: 'flex', justifyContent: 'center', gap: '8px' }}>
                       <div style={{ width: '8px', height: '8px', borderRadius: '4px', background: 'var(--apple-accent-blue)', transition: 'background 0.3s' }}></div>
                       <div style={{ width: '8px', height: '8px', borderRadius: '4px', background: 'rgba(0,113,227,0.15)', transition: 'background 0.3s' }}></div>
@@ -861,7 +862,7 @@ export default function AdminRevenue() {
                       <h4 style={{ margin: 0, fontSize: '1rem', color: 'var(--apple-text-primary)', fontWeight: '700' }}>Individual Stats</h4>
                     </div>
                     {mobileMembersContent}
-                    
+
                     <div style={{ textAlign: 'center', marginTop: '20px', display: 'flex', justifyContent: 'center', gap: '8px' }}>
                       <div style={{ width: '8px', height: '8px', borderRadius: '4px', background: 'rgba(0,113,227,0.15)', transition: 'background 0.3s' }}></div>
                       <div style={{ width: '8px', height: '8px', borderRadius: '4px', background: 'var(--apple-accent-blue)', transition: 'background 0.3s' }}></div>
@@ -887,8 +888,8 @@ export default function AdminRevenue() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center' }}>
             {/* Toggle for Current Month */}
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--apple-text-secondary)', fontSize: '0.85rem', cursor: 'pointer' }}>
-              <input 
-                type="checkbox" 
+              <input
+                type="checkbox"
                 checked={includeCurrentMonth}
                 onChange={(e) => setIncludeCurrentMonth(e.target.checked)}
                 style={{ width: '16px', height: '16px', accentColor: 'var(--apple-accent-blue)', cursor: 'pointer' }}
@@ -917,38 +918,38 @@ export default function AdminRevenue() {
 
         <div className="two-col-grid">
           {teamAverages.map((team, idx) => (
-             <div key={team.teamId} className="team-avg-card" style={{
-               background: 'rgba(255, 255, 255, 0.02)',
-               border: '1px solid var(--apple-border)',
-               borderRadius: '16px',
-               padding: '20px',
-               display: 'flex',
-               flexDirection: 'row',
-               alignItems: 'center',
-               justifyContent: 'space-between',
-               position: 'relative',
-               overflow: 'hidden'
-             }}>
-               <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: COLORS[idx % COLORS.length] }} />
-               <div className="avg-name" style={{ 
-                 fontSize: '0.8rem', 
-                 color: COLORS[idx % COLORS.length], 
-                 fontWeight: '800', 
-                 textTransform: 'uppercase', 
-                 letterSpacing: '0.1em',
-                 marginBottom: '0', 
-                 padding: '4px 10px',
-                 background: `${COLORS[idx % COLORS.length]}15`,
-                 borderRadius: '8px',
-                 border: `1px solid ${COLORS[idx % COLORS.length]}30`,
-                 marginLeft: '8px'
-               }}>
-                 {team.teamName}
-               </div>
-               <div className="avg-amount">
-                 ${team.average.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-               </div>
-             </div>
+            <div key={team.teamId} className="team-avg-card" style={{
+              background: 'rgba(255, 255, 255, 0.02)',
+              border: '1px solid var(--apple-border)',
+              borderRadius: '16px',
+              padding: '20px',
+              display: 'flex',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              position: 'relative',
+              overflow: 'hidden'
+            }}>
+              <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: COLORS[idx % COLORS.length] }} />
+              <div className="avg-name" style={{
+                fontSize: '0.8rem',
+                color: COLORS[idx % COLORS.length],
+                fontWeight: '800',
+                textTransform: 'uppercase',
+                letterSpacing: '0.1em',
+                marginBottom: '0',
+                padding: '4px 10px',
+                background: `${COLORS[idx % COLORS.length]}15`,
+                borderRadius: '8px',
+                border: `1px solid ${COLORS[idx % COLORS.length]}30`,
+                marginLeft: '8px'
+              }}>
+                {team.teamName}
+              </div>
+              <div className="avg-amount">
+                ${team.average.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              </div>
+            </div>
           ))}
           {teamAverages.length === 0 && (
             <div style={{ color: 'var(--apple-text-secondary)', padding: '10px' }}>No teams available</div>
@@ -1000,13 +1001,13 @@ export default function AdminRevenue() {
                 overflow: 'hidden'
               }}>
                 <div style={{ position: 'absolute', top: 0, left: 0, width: '4px', height: '100%', background: COLORS[index % COLORS.length] }} />
-                <div className="avg-name" style={{ 
-                  fontSize: '0.8rem', 
-                  color: COLORS[index % COLORS.length], 
-                  fontWeight: '800', 
-                  textTransform: 'uppercase', 
+                <div className="avg-name" style={{
+                  fontSize: '0.8rem',
+                  color: COLORS[index % COLORS.length],
+                  fontWeight: '800',
+                  textTransform: 'uppercase',
                   letterSpacing: '0.1em',
-                  marginBottom: '0', 
+                  marginBottom: '0',
                   padding: '4px 10px',
                   background: `${COLORS[index % COLORS.length]}15`,
                   borderRadius: '8px',

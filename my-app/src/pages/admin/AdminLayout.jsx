@@ -7,6 +7,7 @@ import {
   User,
   FileText,
   DollarSign,
+  CreditCard,
   TrendingUp,
   ClipboardList,
   Settings,
@@ -55,6 +56,7 @@ const NAV_SECTIONS = [
     title: 'Analytics & Growth',
     items: [
       { path: '/admin/revenue', label: 'Revenue', icon: DollarSign },
+      { path: '/admin/stripe-payments', label: 'Stripe Payments', icon: CreditCard },
       { path: '/admin/monthly-stats', label: 'Monthly Stats', icon: Calendar },
       { path: '/admin/nexus-atlas', label: 'NEXUS_ATLAS', icon: Layers },
       { path: '/admin/analytics', label: 'Analytics', icon: TrendingUp },

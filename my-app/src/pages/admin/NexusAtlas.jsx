@@ -1,14 +1,19 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { supabase } from '../../supabaseClient'
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Trophy,
   Users,
   Calendar,
   TrendingUp,
   Search,
-  Layers
+  Layers,
+  Filter,
+  X,
+  RotateCcw,
+  Check
 } from 'lucide-react'
 import {
   sumRevenues,
@@ -89,6 +94,12 @@ export default function NexusAtlas() {
   const [viewMode, setViewMode] = useState('month') // 'month' | 'all'
   const [selectedMonth, setSelectedMonth] = useState(currentMonthStr)
   const [searchQuery, setSearchQuery] = useState('')
+  const [selectedGroup, setSelectedGroup] = useState('ALL') // 'ALL' | 'NEXUS' | 'ATLAS' | 'VIZAG' | 'OTHER'
+  const [revenueFilter, setRevenueFilter] = useState('all') // 'all' | 'with' | 'without'
+
+  const handleSelectGroup = (groupKey) => {
+    setSelectedGroup(groupKey)
+  }
 
   useEffect(() => {
     async function loadData() {
@@ -256,23 +267,157 @@ export default function NexusAtlas() {
 
   const periodLabel = viewMode === 'all' ? 'All Time' : formatRevenueMonth(selectedMonth)
 
+  const groupConfigs = useMemo(() => [
+    {
+      key: 'NEXUS',
+      label: 'NEXUS',
+      pillLabel: 'NEXUS',
+      accent: '#3b82f6',
+      accentSoft: 'rgba(59, 130, 246, 0.12)',
+      data: nexus,
+      sharePct: nexusShare
+    },
+    {
+      key: 'ATLAS',
+      label: 'ATLAS',
+      pillLabel: 'ATLAS',
+      accent: '#10b981',
+      accentSoft: 'rgba(16, 185, 129, 0.12)',
+      data: atlas,
+      sharePct: atlasShare
+    },
+    {
+      key: 'VIZAG',
+      label: 'PROSUMMITS VIZAG',
+      pillLabel: 'PROSUMMITS',
+      accent: '#f59e0b',
+      accentSoft: 'rgba(245, 158, 11, 0.12)',
+      data: vizag,
+      sharePct: vizagShare
+    },
+    {
+      key: 'OTHER',
+      label: 'OTHER',
+      pillLabel: 'OTHER',
+      accent: '#8b5cf6',
+      accentSoft: 'rgba(139, 92, 246, 0.12)',
+      data: other,
+      sharePct: otherShare
+    }
+  ], [nexus, atlas, vizag, other, nexusShare, atlasShare, vizagShare, otherShare])
+
+  const totalMembersCount = nexus.count + atlas.count + vizag.count + other.count
+  const activeGroupConfig = useMemo(
+    () => groupConfigs.find(g => g.key === selectedGroup) || null,
+    [groupConfigs, selectedGroup]
+  )
+
   const q = searchQuery.trim().toLowerCase()
-  const filteredNexusMembers = useMemo(
-    () => (q ? nexus.members.filter(m => m.name.toLowerCase().includes(q) || m.team.toLowerCase().includes(q)) : nexus.members),
-    [nexus.members, q]
+
+  // Unified list of all members across all groups (for "All Members" view)
+  const allMembersCombined = useMemo(() => {
+    const flat = groupConfigs.flatMap(g =>
+      g.data.members.map(m => ({
+        ...m,
+        groupKey: g.key,
+        groupLabel: g.pillLabel,
+        groupFullLabel: g.label,
+        groupAccent: g.accent,
+        groupAccentSoft: g.accentSoft,
+        globalSharePct: combinedTotal > 0 ? (m.revenue / combinedTotal) * 100 : 0
+      }))
+    )
+    flat.sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name))
+    return flat.map((m, idx) => ({ ...m, globalRank: idx + 1 }))
+  }, [groupConfigs, combinedTotal])
+
+  const displayedMembers = useMemo(() => {
+    let list = selectedGroup === 'ALL'
+      ? allMembersCombined
+      : (activeGroupConfig?.data.members || []).map(m => ({
+          ...m,
+          groupKey: activeGroupConfig.key,
+          groupLabel: activeGroupConfig.pillLabel,
+          groupFullLabel: activeGroupConfig.label,
+          groupAccent: activeGroupConfig.accent,
+          groupAccentSoft: activeGroupConfig.accentSoft,
+          globalRank: m.rank,
+          globalSharePct: m.sharePct
+        }))
+
+    if (revenueFilter === 'with') {
+      list = list.filter(m => m.revenue > 0)
+    } else if (revenueFilter === 'without') {
+      list = list.filter(m => m.revenue <= 0)
+    }
+
+    if (q) {
+      list = list.filter(
+        m =>
+          m.name.toLowerCase().includes(q) ||
+          m.team.toLowerCase().includes(q) ||
+          m.groupLabel.toLowerCase().includes(q)
+      )
+    }
+
+    return list
+  }, [selectedGroup, allMembersCombined, activeGroupConfig, revenueFilter, q])
+
+  const totalContributorsCount = nexus.contributors + atlas.contributors + vizag.contributors + other.contributors
+  const activeScopeTotalCount = selectedGroup === 'ALL' ? totalMembersCount : (activeGroupConfig?.data.count || 0)
+  const activeScopeContributorsCount = selectedGroup === 'ALL' ? totalContributorsCount : (activeGroupConfig?.data.contributors || 0)
+  const activeScopeNoRevenueCount = activeScopeTotalCount - activeScopeContributorsCount
+  const activeScopeRevenueTotal = selectedGroup === 'ALL' ? combinedTotal : (activeGroupConfig?.data.total || 0)
+  const displayedRevenueSum = useMemo(
+    () => displayedMembers.reduce((acc, m) => acc + m.revenue, 0),
+    [displayedMembers]
   )
-  const filteredAtlasMembers = useMemo(
-    () => (q ? atlas.members.filter(m => m.name.toLowerCase().includes(q) || m.team.toLowerCase().includes(q)) : atlas.members),
-    [atlas.members, q]
-  )
-  const filteredVizagMembers = useMemo(
-    () => (q ? vizag.members.filter(m => m.name.toLowerCase().includes(q) || m.team.toLowerCase().includes(q)) : vizag.members),
-    [vizag.members, q]
-  )
-  const filteredOtherMembers = useMemo(
-    () => (q ? other.members.filter(m => m.name.toLowerCase().includes(q) || m.team.toLowerCase().includes(q)) : other.members),
-    [other.members, q]
-  )
+
+  const teamDropdownOptions = useMemo(() => [
+    {
+      value: 'ALL',
+      label: 'All Members',
+      count: totalMembersCount,
+      accent: 'var(--apple-accent-blue)',
+      accentSoft: 'rgba(59, 130, 246, 0.12)',
+      icon: Users
+    },
+    ...groupConfigs.map(g => ({
+      value: g.key,
+      label: g.pillLabel,
+      count: g.data.count,
+      accent: g.accent,
+      accentSoft: g.accentSoft,
+      dot: g.accent
+    }))
+  ], [groupConfigs, totalMembersCount])
+
+  const revenueDropdownOptions = useMemo(() => [
+    {
+      value: 'all',
+      label: 'Both',
+      count: activeScopeTotalCount,
+      accent: activeGroupConfig ? activeGroupConfig.accent : 'var(--apple-accent-blue)',
+      accentSoft: activeGroupConfig ? activeGroupConfig.accentSoft : 'rgba(59, 130, 246, 0.12)',
+      icon: Filter
+    },
+    {
+      value: 'with',
+      label: 'With Revenue',
+      count: activeScopeContributorsCount,
+      accent: '#10b981',
+      accentSoft: 'rgba(16, 185, 129, 0.12)',
+      dot: '#10b981'
+    },
+    {
+      value: 'without',
+      label: 'No Revenue',
+      count: activeScopeNoRevenueCount,
+      accent: '#64748b',
+      accentSoft: 'rgba(100, 116, 139, 0.14)',
+      dot: '#94a3b8'
+    }
+  ], [activeScopeTotalCount, activeScopeContributorsCount, activeScopeNoRevenueCount, activeGroupConfig])
 
   if (loading) {
     return (
@@ -435,45 +580,19 @@ export default function NexusAtlas() {
           marginBottom: '16px'
         }}
       >
-        {/* NEXUS Summary Card */}
-        <GroupSummaryCard
-          title="NEXUS"
-          accent="#3b82f6"
-          accentSoft="rgba(59, 130, 246, 0.12)"
-          data={nexus}
-          sharePct={nexusShare}
-          isLeading={leader?.key === 'NEXUS'}
-        />
-
-        {/* ATLAS Summary Card */}
-        <GroupSummaryCard
-          title="ATLAS"
-          accent="#10b981"
-          accentSoft="rgba(16, 185, 129, 0.12)"
-          data={atlas}
-          sharePct={atlasShare}
-          isLeading={leader?.key === 'ATLAS'}
-        />
-
-        {/* PROSUMMITS VIZAG Summary Card */}
-        <GroupSummaryCard
-          title="PROSUMMITS VIZAG"
-          accent="#f59e0b"
-          accentSoft="rgba(245, 158, 11, 0.12)"
-          data={vizag}
-          sharePct={vizagShare}
-          isLeading={leader?.key === 'VIZAG'}
-        />
-
-        {/* OTHER Summary Card */}
-        <GroupSummaryCard
-          title="OTHER"
-          accent="#8b5cf6"
-          accentSoft="rgba(139, 92, 246, 0.12)"
-          data={other}
-          sharePct={otherShare}
-          isLeading={leader?.key === 'OTHER'}
-        />
+        {groupConfigs.map(g => (
+          <GroupSummaryCard
+            key={g.key}
+            title={g.label}
+            accent={g.accent}
+            accentSoft={g.accentSoft}
+            data={g.data}
+            sharePct={g.sharePct}
+            isLeading={leader?.key === g.key}
+            isSelected={selectedGroup === g.key}
+            onClick={() => handleSelectGroup(selectedGroup === g.key ? 'ALL' : g.key)}
+          />
+        ))}
       </div>
 
       {/* ── Visual Head-to-Head Split Bar ── */}
@@ -576,99 +695,376 @@ export default function NexusAtlas() {
         </div>
       </div>
 
-      {/* ── Quick Member Search ── */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '14px' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            background: 'var(--apple-card-bg)',
-            border: '1px solid var(--apple-border)',
-            borderRadius: '10px',
-            padding: '7px 12px',
-            width: '100%',
-            maxWidth: '280px'
-          }}
-        >
-          <Search size={14} style={{ color: 'var(--apple-text-secondary)', flexShrink: 0 }} />
-          <input
-            type="text"
-            placeholder="Filter member or team..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              outline: 'none',
-              color: 'var(--apple-text-primary)',
-              fontSize: '0.84rem',
-              width: '100%'
-            }}
+      {/* ── Clean Single-Row Filter Toolbar (Custom Styled Dropdowns + Search) ── */}
+      <style>{`
+        .na-row { transition: background-color 0.15s ease; }
+        .na-row:hover { background-color: rgba(128, 128, 128, 0.05); }
+        .na-select-wrap:focus-within { border-color: var(--apple-accent-blue) !important; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14); }
+        .na-group-badge:hover { filter: brightness(0.92); transform: translateY(-1px); }
+        .na-dd-trigger:hover { background: rgba(128, 128, 128, 0.09) !important; }
+        .na-dd-item { transition: background-color 0.12s ease; }
+        .na-dd-item:hover { background-color: rgba(128, 128, 128, 0.08) !important; }
+        @keyframes naDropdownIn {
+          from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+      `}</style>
+      <div
+        className="card"
+        style={{
+          position: 'relative',
+          zIndex: 20,
+          background: 'var(--apple-card-bg)',
+          border: '1px solid var(--apple-border)',
+          borderRadius: '14px',
+          padding: '12px 16px',
+          marginBottom: '18px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px'
+        }}
+      >
+        {/* Left: Team & Revenue Dropdowns */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
+          <StyledDropdown
+            ariaLabel="Filter by team"
+            value={selectedGroup}
+            options={teamDropdownOptions}
+            onChange={handleSelectGroup}
+            minWidth="178px"
           />
+
+          <StyledDropdown
+            ariaLabel="Filter by revenue status"
+            value={revenueFilter}
+            options={revenueDropdownOptions}
+            onChange={setRevenueFilter}
+            minWidth="176px"
+          />
+
+          {/* Reset Filters Button */}
+          {(selectedGroup !== 'ALL' || revenueFilter !== 'all' || searchQuery.trim()) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedGroup('ALL')
+                setRevenueFilter('all')
+                setSearchQuery('')
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                height: '38px',
+                padding: '0 12px',
+                borderRadius: '10px',
+                border: '1px solid var(--apple-border)',
+                background: 'transparent',
+                color: 'var(--apple-text-secondary)',
+                fontSize: '0.8rem',
+                fontWeight: '600',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <RotateCcw size={13} />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+
+        {/* Right: Count + Search Input */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px', flex: '1 1 auto', justifyContent: 'flex-end' }}>
+          <span style={{ fontSize: '0.8rem', color: 'var(--apple-text-secondary)', whiteSpace: 'nowrap' }}>
+            Showing <strong style={{ color: 'var(--apple-text-primary)' }}>{displayedMembers.length}</strong> of{' '}
+            <strong style={{ color: 'var(--apple-text-primary)' }}>{activeScopeTotalCount}</strong>
+          </span>
+
+          <div
+            className="na-select-wrap"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              background: 'rgba(128, 128, 128, 0.05)',
+              border: '1px solid var(--apple-border)',
+              borderRadius: '10px',
+              padding: '0 12px',
+              height: '38px',
+              width: '100%',
+              maxWidth: '250px',
+              transition: 'border-color 0.2s ease, box-shadow 0.2s ease'
+            }}
+          >
+            <Search size={14} style={{ color: 'var(--apple-text-secondary)', flexShrink: 0 }} />
+            <input
+              type="text"
+              placeholder="Search member or team..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                outline: 'none',
+                color: 'var(--apple-text-primary)',
+                fontSize: '0.83rem',
+                width: '100%'
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                title="Clear search"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: '2px',
+                  cursor: 'pointer',
+                  color: 'var(--apple-text-secondary)',
+                  display: 'flex',
+                  alignItems: 'center'
+                }}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* ── Side-by-Side Employee Contributions ── */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-          gap: '18px',
-          alignItems: 'start'
-        }}
-      >
-        <MemberContributionTable
-          title="NEXUS"
-          accent="#3b82f6"
-          accentSoft="rgba(59, 130, 246, 0.12)"
-          total={nexus.total}
-          totalCount={nexus.count}
-          members={filteredNexusMembers}
-        />
-
-        <MemberContributionTable
-          title="ATLAS"
-          accent="#10b981"
-          accentSoft="rgba(16, 185, 129, 0.12)"
-          total={atlas.total}
-          totalCount={atlas.count}
-          members={filteredAtlasMembers}
-        />
-
-        <MemberContributionTable
-          title="PROSUMMITS VIZAG"
-          accent="#f59e0b"
-          accentSoft="rgba(245, 158, 11, 0.12)"
-          total={vizag.total}
-          totalCount={vizag.count}
-          members={filteredVizagMembers}
-        />
-
-        <MemberContributionTable
-          title="OTHER"
-          accent="#8b5cf6"
-          accentSoft="rgba(139, 92, 246, 0.12)"
-          total={other.total}
-          totalCount={other.count}
-          members={filteredOtherMembers}
-        />
-      </div>
+      {/* ── Unified Clean Contributions Table ── */}
+      <ContributionsLeaderboardTable
+        title={activeGroupConfig ? `${activeGroupConfig.label} Contributions` : 'All Members Contributions'}
+        accent={activeGroupConfig ? activeGroupConfig.accent : 'var(--apple-accent-blue)'}
+        accentSoft={activeGroupConfig ? activeGroupConfig.accentSoft : 'rgba(59, 130, 246, 0.12)'}
+        total={activeScopeRevenueTotal}
+        displayedSum={displayedRevenueSum}
+        totalCount={activeScopeTotalCount}
+        members={displayedMembers}
+        showGroupColumn={selectedGroup === 'ALL'}
+        revenueFilter={revenueFilter}
+        hasSearch={Boolean(q)}
+        onSelectGroup={handleSelectGroup}
+      />
     </div>
   )
 }
 
-function GroupSummaryCard({ title, accent, accentSoft, data, sharePct, isLeading }) {
+function StyledDropdown({ ariaLabel, value, options, onChange, minWidth = '175px' }) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef(null)
+  const selected = options.find(o => o.value === value) || options[0]
+  const SelectedIcon = selected?.icon
+
+  useEffect(() => {
+    if (!open) return
+    const handleClickOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false)
+      }
+    }
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div ref={containerRef} style={{ position: 'relative', minWidth }}>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="na-dd-trigger"
+        onClick={() => setOpen(prev => !prev)}
+        style={{
+          width: '100%',
+          height: '38px',
+          padding: '0 12px',
+          borderRadius: '10px',
+          border: `1px solid ${open ? selected.accent : 'var(--apple-border)'}`,
+          boxShadow: open ? `0 0 0 3px ${selected.accentSoft}` : 'none',
+          background: 'rgba(128, 128, 128, 0.05)',
+          color: 'var(--apple-text-primary)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '10px',
+          cursor: 'pointer',
+          fontSize: '0.84rem',
+          fontWeight: '600',
+          transition: 'all 0.18s ease'
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          {selected.dot ? (
+            <span
+              style={{
+                width: '8px',
+                height: '8px',
+                borderRadius: '50%',
+                background: selected.dot,
+                flexShrink: 0
+              }}
+            />
+          ) : SelectedIcon ? (
+            <SelectedIcon size={14} style={{ color: selected.accent, flexShrink: 0 }} />
+          ) : null}
+          <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {selected.label}
+          </span>
+          <span
+            style={{
+              fontSize: '0.72rem',
+              fontWeight: '700',
+              padding: '1px 7px',
+              borderRadius: '999px',
+              background: selected.accentSoft,
+              color: selected.accent,
+              fontVariantNumeric: 'tabular-nums'
+            }}
+          >
+            {selected.count}
+          </span>
+        </span>
+
+        <ChevronDown
+          size={14}
+          style={{
+            color: 'var(--apple-text-secondary)',
+            flexShrink: 0,
+            transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
+            transition: 'transform 0.18s ease'
+          }}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 6px)',
+            left: 0,
+            minWidth: '100%',
+            width: 'max-content',
+            background: 'var(--apple-card-bg)',
+            border: '1px solid var(--apple-border)',
+            borderRadius: '12px',
+            padding: '6px',
+            boxShadow: '0 12px 32px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06)',
+            zIndex: 50,
+            animation: 'naDropdownIn 0.16s ease'
+          }}
+        >
+          {options.map(opt => {
+            const isSelected = opt.value === value
+            const OptIcon = opt.icon
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                className="na-dd-item"
+                onClick={() => {
+                  onChange(opt.value)
+                  setOpen(false)
+                }}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '14px',
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: isSelected ? opt.accentSoft : 'transparent',
+                  color: isSelected ? opt.accent : 'var(--apple-text-primary)',
+                  fontSize: '0.83rem',
+                  fontWeight: isSelected ? '700' : '500',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                  {opt.dot ? (
+                    <span
+                      style={{
+                        width: '7px',
+                        height: '7px',
+                        borderRadius: '50%',
+                        background: opt.dot,
+                        flexShrink: 0
+                      }}
+                    />
+                  ) : OptIcon ? (
+                    <OptIcon size={13} style={{ color: opt.accent, flexShrink: 0 }} />
+                  ) : null}
+                  <span>{opt.label}</span>
+                </span>
+
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                  <span
+                    style={{
+                      fontSize: '0.72rem',
+                      fontWeight: '700',
+                      padding: '1px 7px',
+                      borderRadius: '999px',
+                      background: isSelected ? 'rgba(255, 255, 255, 0.65)' : 'rgba(128, 128, 128, 0.1)',
+                      color: isSelected ? opt.accent : 'var(--apple-text-secondary)',
+                      fontVariantNumeric: 'tabular-nums'
+                    }}
+                  >
+                    {opt.count}
+                  </span>
+                  <span style={{ width: '14px', display: 'inline-flex', justifyContent: 'center' }}>
+                    {isSelected && <Check size={14} style={{ color: opt.accent }} />}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function GroupSummaryCard({ title, accent, accentSoft, data, sharePct, isLeading, isSelected, onClick }) {
   return (
     <div
       className="card"
+      onClick={onClick}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onClick?.()
+        }
+      }}
       style={{
         background: 'var(--apple-card-bg)',
-        border: `1px solid ${isLeading ? accent : 'var(--apple-border)'}`,
+        border: `1px solid ${isSelected || isLeading ? accent : 'var(--apple-border)'}`,
+        boxShadow: isSelected ? `0 0 0 3px ${accentSoft}` : undefined,
         borderRadius: '16px',
         padding: '22px 24px',
         position: 'relative',
-        overflow: 'hidden'
+        overflow: 'hidden',
+        cursor: 'pointer',
+        transition: 'border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease'
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
@@ -742,7 +1138,28 @@ function GroupSummaryCard({ title, accent, accentSoft, data, sharePct, isLeading
   )
 }
 
-function MemberContributionTable({ title, accent, accentSoft, total, totalCount, members }) {
+function ContributionsLeaderboardTable({
+  title,
+  accent,
+  accentSoft,
+  total,
+  displayedSum,
+  totalCount,
+  members,
+  showGroupColumn,
+  revenueFilter,
+  hasSearch,
+  onSelectGroup
+}) {
+  const isFiltered = members.length !== totalCount
+  const emptyMessage = hasSearch
+    ? 'No matching members found.'
+    : revenueFilter === 'without'
+      ? `All members here have recorded revenue for this period.`
+      : revenueFilter === 'with'
+        ? `No members with revenue for this period.`
+        : 'No members in this group.'
+
   return (
     <div
       className="card"
@@ -756,128 +1173,247 @@ function MemberContributionTable({ title, accent, accentSoft, total, totalCount,
       {/* Card Header */}
       <div
         style={{
-          padding: '16px 20px',
+          padding: '16px 22px',
           borderBottom: '1px solid var(--apple-border)',
           display: 'flex',
+          flexWrap: 'wrap',
           justifyContent: 'space-between',
-          alignItems: 'center'
+          alignItems: 'center',
+          gap: '12px'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Users size={16} style={{ color: accent }} />
-          <span style={{ fontWeight: '700', fontSize: '0.95rem', color: 'var(--apple-text-primary)' }}>
-            {title} Contributions
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <Users size={17} style={{ color: accent }} />
+          <span style={{ fontWeight: '700', fontSize: '0.98rem', color: 'var(--apple-text-primary)', letterSpacing: '-0.01em' }}>
+            {title}
           </span>
           <span
             style={{
               fontSize: '0.74rem',
-              fontWeight: '600',
-              padding: '2px 8px',
+              fontWeight: '700',
+              padding: '2px 9px',
               borderRadius: '999px',
               background: accentSoft,
               color: accent
             }}
           >
-            {totalCount}
+            {isFiltered ? `${members.length} / ${totalCount}` : totalCount}
           </span>
-        </div>
-        <span style={{ fontWeight: '700', fontSize: '0.92rem', color: accent }}>
-          {fmtCurrency(total)}
-        </span>
-      </div>
-
-      {/* Rows */}
-      <div style={{ padding: '6px 0' }}>
-        {members.length === 0 ? (
-          <div style={{ padding: '28px 20px', textAlign: 'center', color: 'var(--apple-text-secondary)', fontSize: '0.85rem' }}>
-            No matching members.
-          </div>
-        ) : (
-          members.map((m) => (
-            <div
-              key={m.id}
+          {revenueFilter !== 'all' && (
+            <span
               style={{
-                padding: '11px 20px',
-                borderBottom: '1px solid var(--apple-border)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '6px'
+                fontSize: '0.73rem',
+                fontWeight: '600',
+                padding: '2px 9px',
+                borderRadius: '999px',
+                background: revenueFilter === 'with' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(100, 116, 139, 0.14)',
+                color: revenueFilter === 'with' ? '#10b981' : '#64748b'
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                  <span
-                    style={{
-                      width: '24px',
-                      fontSize: '0.78rem',
-                      fontWeight: '700',
-                      color: m.rank <= 3 && m.revenue > 0 ? accent : 'var(--apple-text-secondary)',
-                      flexShrink: 0
-                    }}
-                  >
-                    #{m.rank}
-                  </span>
-                  <div style={{ minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontSize: '0.88rem',
-                        fontWeight: '600',
-                        color: 'var(--apple-text-primary)',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis'
-                      }}
-                    >
-                      {m.name}
-                    </div>
-                    {m.team && (
-                      <div style={{ fontSize: '0.72rem', color: 'var(--apple-text-secondary)' }}>
-                        {m.team}
-                      </div>
-                    )}
-                  </div>
-                </div>
+              {revenueFilter === 'with' ? 'With Revenue' : 'No Revenue'}
+            </span>
+          )}
+        </div>
 
-                <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                  <div
-                    style={{
-                      fontSize: '0.9rem',
-                      fontWeight: '700',
-                      color: m.revenue > 0 ? 'var(--apple-text-primary)' : 'var(--apple-text-secondary)'
-                    }}
-                  >
-                    {fmtCurrency(m.revenue)}
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--apple-text-secondary)' }}>
-                    {m.sharePct.toFixed(1)}%
-                  </div>
-                </div>
-              </div>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', fontVariantNumeric: 'tabular-nums' }}>
+          {isFiltered && (
+            <span style={{ fontSize: '0.78rem', color: 'var(--apple-text-secondary)' }}>
+              Filtered: <strong style={{ color: 'var(--apple-text-primary)' }}>{fmtCurrency(displayedSum)}</strong> ·
+            </span>
+          )}
+          <span style={{ fontWeight: '700', fontSize: '1rem', color: accent }}>
+            {fmtCurrency(total)}
+          </span>
+        </div>
+      </div>
 
-              {/* Contribution Progress Bar */}
-              <div
+      {/* Table Body */}
+      {members.length === 0 ? (
+        <div style={{ padding: '44px 20px', textAlign: 'center', color: 'var(--apple-text-secondary)', fontSize: '0.88rem' }}>
+          {emptyMessage}
+        </div>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', minWidth: '640px', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr
                 style={{
-                  height: '4px',
-                  borderRadius: '999px',
-                  background: 'rgba(128, 128, 128, 0.12)',
-                  overflow: 'hidden',
-                  marginLeft: '34px'
+                  background: 'rgba(128, 128, 128, 0.04)',
+                  borderBottom: '1px solid var(--apple-border)',
+                  textAlign: 'left',
+                  fontSize: '0.72rem',
+                  fontWeight: '700',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em',
+                  color: 'var(--apple-text-secondary)'
                 }}
               >
-                <div
-                  style={{
-                    width: `${Math.min(100, m.sharePct)}%`,
-                    height: '100%',
-                    background: accent,
-                    borderRadius: '999px',
-                    transition: 'width 0.35s ease'
-                  }}
-                />
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+                <th style={{ padding: '11px 16px 11px 22px', width: '64px' }}>Rank</th>
+                <th style={{ padding: '11px 16px' }}>Member</th>
+                {showGroupColumn ? (
+                  <th style={{ padding: '11px 16px', width: '150px' }}>Group</th>
+                ) : (
+                  <th style={{ padding: '11px 16px', width: '170px' }}>Team</th>
+                )}
+                <th style={{ padding: '11px 16px', width: '220px' }}>
+                  {showGroupColumn ? 'Share of Total' : 'Team Share'}
+                </th>
+                <th style={{ padding: '11px 22px 11px 16px', textAlign: 'right', width: '140px' }}>Revenue</th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((m) => {
+                const rowAccent = showGroupColumn ? m.groupAccent : accent
+                const rowAccentSoft = showGroupColumn ? m.groupAccentSoft : accentSoft
+                const rank = showGroupColumn ? m.globalRank : m.rank
+                const share = showGroupColumn ? m.globalSharePct : m.sharePct
+                const isTopThree = rank <= 3 && m.revenue > 0
+
+                return (
+                  <tr
+                    key={m.id}
+                    className="na-row"
+                    style={{
+                      borderBottom: '1px solid var(--apple-border)'
+                    }}
+                  >
+                    {/* Rank */}
+                    <td style={{ padding: '12px 16px 12px 22px', verticalAlign: 'middle' }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          minWidth: '30px',
+                          height: '24px',
+                          padding: '0 7px',
+                          borderRadius: '7px',
+                          fontSize: '0.78rem',
+                          fontWeight: '700',
+                          fontVariantNumeric: 'tabular-nums',
+                          background: isTopThree ? rowAccentSoft : 'transparent',
+                          color: isTopThree ? rowAccent : 'var(--apple-text-secondary)'
+                        }}
+                      >
+                        #{rank}
+                      </span>
+                    </td>
+
+                    {/* Member */}
+                    <td style={{ padding: '12px 16px', verticalAlign: 'middle' }}>
+                      <div style={{ fontSize: '0.9rem', fontWeight: '600', color: 'var(--apple-text-primary)' }}>
+                        {m.name}
+                      </div>
+                      {showGroupColumn && m.team && (
+                        <div style={{ fontSize: '0.73rem', color: 'var(--apple-text-secondary)', marginTop: '1px' }}>
+                          {m.team}
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Group Badge (All Members) or Team Name (Single Group) */}
+                    <td style={{ padding: '12px 16px', verticalAlign: 'middle' }}>
+                      {showGroupColumn ? (
+                        <button
+                          type="button"
+                          className="na-group-badge"
+                          onClick={() => onSelectGroup(m.groupKey)}
+                          title={`Filter by ${m.groupFullLabel}`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '4px 10px',
+                            borderRadius: '999px',
+                            border: 'none',
+                            background: m.groupAccentSoft,
+                            color: m.groupAccent,
+                            fontSize: '0.74rem',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: '6px',
+                              height: '6px',
+                              borderRadius: '50%',
+                              background: m.groupAccent
+                            }}
+                          />
+                          {m.groupLabel}
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '0.82rem', color: 'var(--apple-text-secondary)', fontWeight: '500' }}>
+                          {m.team || '—'}
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Share Progress Bar */}
+                    <td style={{ padding: '12px 16px', verticalAlign: 'middle' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div
+                          style={{
+                            flex: 1,
+                            height: '6px',
+                            borderRadius: '999px',
+                            background: 'rgba(128, 128, 128, 0.12)',
+                            overflow: 'hidden'
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: `${Math.min(100, share)}%`,
+                              height: '100%',
+                              background: rowAccent,
+                              borderRadius: '999px',
+                              transition: 'width 0.35s ease'
+                            }}
+                          />
+                        </div>
+                        <span
+                          style={{
+                            width: '44px',
+                            textAlign: 'right',
+                            fontSize: '0.78rem',
+                            fontWeight: '600',
+                            fontVariantNumeric: 'tabular-nums',
+                            color: m.revenue > 0 ? 'var(--apple-text-primary)' : 'var(--apple-text-secondary)'
+                          }}
+                        >
+                          {share.toFixed(1)}%
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Revenue */}
+                    <td
+                      style={{
+                        padding: '12px 22px 12px 16px',
+                        textAlign: 'right',
+                        verticalAlign: 'middle',
+                        fontVariantNumeric: 'tabular-nums'
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: '0.92rem',
+                          fontWeight: '700',
+                          color: m.revenue > 0 ? 'var(--apple-text-primary)' : 'var(--apple-text-secondary)'
+                        }}
+                      >
+                        {fmtCurrency(m.revenue)}
+                      </span>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }
