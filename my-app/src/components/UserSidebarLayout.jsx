@@ -147,6 +147,7 @@ export default function UserSidebarLayout({ user, isDeactivated, featureAccess, 
     // 1. Workspace
     const workspaceItems = [
       { path: '/home', label: 'Home', icon: Home },
+      { path: '/profile', label: 'Profile Settings', icon: SettingsIcon },
     ]
     if (access.announcements !== false) workspaceItems.push({ path: '/announcements', label: 'Announcements', icon: Megaphone, badge: unreadCount })
     workspaceItems.push({ path: '/push-notifications', label: 'Push Notifications', icon: Bell })
@@ -392,10 +393,10 @@ export default function UserSidebarLayout({ user, isDeactivated, featureAccess, 
                 to="/profile"
                 onClick={handleNavClick}
                 className="admin-sidebar-action-btn"
-                title="Profile & Preferences"
+                title="Profile Settings"
               >
                 <SettingsIcon size={14} />
-                <span>Preferences</span>
+                <span>Profile Settings</span>
               </Link>
 
               <button
@@ -418,7 +419,7 @@ export default function UserSidebarLayout({ user, isDeactivated, featureAccess, 
 
               <Link to="/profile" onClick={handleNavClick} className="admin-sidebar-link" style={{ padding: '8px 0', width: '100%', justifyContent: 'center' }}>
                 <SettingsIcon size={18} />
-                <span className="sidebar-tooltip">Preferences</span>
+                <span className="sidebar-tooltip">Profile Settings</span>
               </Link>
 
               <button

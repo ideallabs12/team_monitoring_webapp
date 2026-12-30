@@ -70,17 +70,16 @@ export default function Navbar({ user, userPagesAccess = {} }) {
   if (profile?.has_dis_reporting !== false && userPagesAccess.dis !== false) {
     navLinks.push({ to: '/dis', label: 'My DIS' })
   }
-  if (userPagesAccess.team !== false) {
-    navLinks.push({ to: '/team', label: 'Team' })
-  }
-  if (userPagesAccess.announcements !== false) {
-    navLinks.push({ to: '/announcements', label: 'Announcements' })
-  }
+  navLinks.push({ to: '/profile', label: 'Profile Settings' })
 
   // Remaining pages grouped under the "Others" dropdown
-  const othersLinks = [
-    { to: '/profile', label: 'Profile & Preferences', desc: 'Personal details, theme & navigation layout' }
-  ]
+  const othersLinks = []
+  if (userPagesAccess.announcements !== false) {
+    othersLinks.push({ to: '/announcements', label: 'Announcements', desc: 'Company updates & notices' })
+  }
+  if (userPagesAccess.team !== false) {
+    othersLinks.push({ to: '/team', label: 'Team', desc: 'Team members & directory' })
+  }
   if (profile?.has_revenue_logging !== false && userPagesAccess.revenue !== false) {
     othersLinks.push({ to: '/revenue-history', label: 'Revenue History', desc: 'Full revenue logs & history' })
   }
