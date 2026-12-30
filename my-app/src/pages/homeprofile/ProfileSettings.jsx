@@ -25,7 +25,7 @@ let globalProfileCache = {
 }
 
 export default function ProfileSettings({ user }) {
-  const [loading, setLoading] = useState(globalProfileCache.userId ? false : true)
+  const [loading, setLoading] = useState(globalProfileCache.userId && globalProfileCache.userId === user?.id ? false : true)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState({ type: '', text: '' })
 
@@ -91,27 +91,39 @@ export default function ProfileSettings({ user }) {
   }
 
   useEffect(() => {
+    let cancelled = false
+    const safetyTimer = setTimeout(() => {
+      if (!cancelled) setLoading(false)
+    }, 8000)
+
     async function loadProfile() {
-      if (!user) return
+      if (!user?.id) {
+        if (!cancelled) setLoading(false)
+        return
+      }
       
       setEmail(user.email || '')
       
       try {
-        const [profileRes, teamsRes, revenuesRes] = await Promise.all([
-          supabase.from('profiles').select('*').eq('id', user.id).single(),
-          supabase.from('teams').select('*'),
+        const [profileSettled, revenuesSettled] = await Promise.allSettled([
+          supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
           supabase.from('monthly_revenues').select('*').eq('user_id', user.id)
         ])
 
-        if (profileRes.data) {
-          const fn = profileRes.data.first_name || ''
-          const ln = profileRes.data.last_name || ''
-          const ph = profileRes.data.phone || ''
-          const jt = profileRes.data.job_title || ''
-          const dob = profileRes.data.date_of_birth || ''
-          const doj = profileRes.data.date_of_joining || ''
-          const au = profileRes.data.avatar_url || null
-          const np = profileRes.data.nav_preference || 'navbar'
+        if (cancelled) return
+
+        const profileData = profileSettled.status === 'fulfilled' ? profileSettled.value?.data : null
+        const revenuesData = revenuesSettled.status === 'fulfilled' ? revenuesSettled.value?.data : null
+
+        if (profileData) {
+          const fn = profileData.first_name || ''
+          const ln = profileData.last_name || ''
+          const ph = profileData.phone || ''
+          const jt = profileData.job_title || ''
+          const dob = profileData.date_of_birth || ''
+          const doj = profileData.date_of_joining || ''
+          const au = profileData.avatar_url || null
+          const np = profileData.nav_preference || 'navbar'
 
           setFirstName(fn)
           setLastName(ln)
@@ -130,13 +142,9 @@ export default function ProfileSettings({ user }) {
           globalProfileCache.dateOfJoining = doj
           globalProfileCache.avatarUrl = au
         }
-        if (teamsRes.data) {
-          setTeams(teamsRes.data)
-          globalProfileCache.teams = teamsRes.data
-        }
-        if (revenuesRes.data) {
-          setRevenues(revenuesRes.data)
-          globalProfileCache.revenues = revenuesRes.data
+        if (revenuesData) {
+          setRevenues(revenuesData)
+          globalProfileCache.revenues = revenuesData
         }
 
         globalProfileCache.userId = user.id
@@ -145,12 +153,18 @@ export default function ProfileSettings({ user }) {
       } catch (err) {
         console.error("Error loading profile settings", err)
       } finally {
-        setLoading(false)
+        clearTimeout(safetyTimer)
+        if (!cancelled) setLoading(false)
       }
     }
 
     loadProfile()
-  }, [user])
+
+    return () => {
+      cancelled = true
+      clearTimeout(safetyTimer)
+    }
+  }, [user?.id])
 
 
 
@@ -230,7 +244,7 @@ export default function ProfileSettings({ user }) {
     }
   }
 
-  if (loading) return <div style={{ color: '#fff', padding: '20px' }}>Loading profile settings...</div>
+  if (loading) return <div style={{ color: 'var(--apple-text-secondary)', padding: '24px', textAlign: 'center' }}>Loading profile settings...</div>
 
   return (
     <div style={{ animation: 'fadeIn 0.4s var(--apple-ease)' }}>

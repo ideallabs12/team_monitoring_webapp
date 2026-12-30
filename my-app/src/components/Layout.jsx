@@ -30,16 +30,26 @@ export default function Layout({ user, isDeactivated, featureAccess, userPagesAc
   }, [])
 
   useEffect(() => {
-    if (user) {
-      supabase.from('profiles').select('nav_preference').eq('id', user.id).single()
+    let cancelled = false
+    if (user?.id) {
+      supabase.from('profiles').select('nav_preference').eq('id', user.id).maybeSingle()
         .then(({ data }) => {
-          setNavPref(data?.nav_preference || 'navbar')
-          setLoading(false)
+          if (!cancelled) {
+            setNavPref(data?.nav_preference || 'navbar')
+            setLoading(false)
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setNavPref('navbar')
+            setLoading(false)
+          }
         })
     } else {
       setLoading(false)
     }
-  }, [user])
+    return () => { cancelled = true }
+  }, [user?.id])
 
   if (!user) {
     return <Navigate to="/" replace />
@@ -59,15 +69,15 @@ export default function Layout({ user, isDeactivated, featureAccess, userPagesAc
   return (
     <div className="apple-theme-wrapper" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <Navbar user={user} userPagesAccess={userPagesAccess} />
-      <main style={{ 
-        flex: 1, 
+      <main style={{
+        flex: 1,
         minWidth: 0,
-        padding: 'clamp(20px, 4vw, 40px) clamp(16px, 5%, 48px)', 
-        maxWidth: '1200px', 
-        margin: '0 auto', 
-        width: '100%', 
+        padding: 'clamp(20px, 4vw, 40px) clamp(16px, 5%, 48px)',
+        maxWidth: '1200px',
+        margin: '0 auto',
+        width: '100%',
         boxSizing: 'border-box',
-        animation: 'fadeIn 0.3s var(--apple-ease)' 
+        animation: 'fadeIn 0.3s var(--apple-ease)'
       }}>
         {isDeactivated ? <RestrictedAccessView /> : <Outlet context={{ featureAccess }} />}
       </main>

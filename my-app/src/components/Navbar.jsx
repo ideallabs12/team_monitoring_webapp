@@ -55,35 +55,58 @@ export default function Navbar({ user, userPagesAccess = {} }) {
   }
 
   const isActive = (path) => location.pathname === path
-  const isOthersActive = ['/reviews'].includes(location.pathname)
   const isTeamHubActive = ['/team-analytics', '/team-management', '/team-dis-report'].includes(location.pathname)
 
+  // Important daily pages directly in the top navbar
   const navLinks = [
     { to: '/home', label: 'Home' },
   ]
-  if (userPagesAccess.speakersCRM !== false) navLinks.push({ to: '/crm/speakers', label: 'Speakers CRM' })
-  if (userPagesAccess.announcements !== false) navLinks.push({ to: '/announcements', label: 'Announcements' })
-  if (userPagesAccess.virtualEvents !== false) navLinks.push({ to: '/virtual-events', label: 'Virtual Events' })
-  if (userPagesAccess.team !== false) navLinks.push({ to: '/team', label: 'Team' })
-  
-  if (profile?.has_revenue_logging !== false && userPagesAccess.revenue !== false) navLinks.push({ to: '/revenue', label: 'Revenue' })
-  if (profile?.has_dis_reporting !== false && userPagesAccess.dis !== false) navLinks.push({ to: '/dis', label: 'My DIS' })
+  if (profile?.has_revenue_logging !== false && userPagesAccess.revenue !== false) {
+    navLinks.push({ to: '/revenue', label: 'Revenue' })
+  }
+  if (userPagesAccess.stripePayments !== false) {
+    navLinks.push({ to: '/stripe-payments', label: 'Stripe Payments' })
+  }
+  if (profile?.has_dis_reporting !== false && userPagesAccess.dis !== false) {
+    navLinks.push({ to: '/dis', label: 'My DIS' })
+  }
+  if (userPagesAccess.team !== false) {
+    navLinks.push({ to: '/team', label: 'Team' })
+  }
+  if (userPagesAccess.announcements !== false) {
+    navLinks.push({ to: '/announcements', label: 'Announcements' })
+  }
 
-  // Sub-links under "Others" — easy to extend later
-  const othersLinks = [
-    { to: '/profile', label: 'Profile & Preferences', desc: 'Personal details, theme & navigation layout' },
-    { to: '/push-notifications', label: 'Push Notifications', desc: 'Enable native notifications on this device' }
-  ]
+  // Remaining pages grouped under the "Others" dropdown
+  const othersLinks = []
+  if (profile?.has_revenue_logging !== false && userPagesAccess.revenue !== false) {
+    othersLinks.push({ to: '/revenue-history', label: 'Revenue History', desc: 'Full revenue logs & history' })
+  }
+  if (userPagesAccess.aiCopilot !== false) {
+    othersLinks.push({ to: '/ai-copilot', label: 'AI Copilot', desc: 'AI assistant & insights' })
+  }
+  if (userPagesAccess.virtualEvents !== false) {
+    othersLinks.push({ to: '/virtual-events', label: 'Virtual Events', desc: 'Virtual event templates & tools' })
+  }
+  if (userPagesAccess.leaderboard !== false) {
+    othersLinks.push({ to: '/leaderboard', label: 'Leaderboard', desc: 'Team performance rankings' })
+  }
+  if (userPagesAccess.milestones !== false) {
+    othersLinks.push({ to: '/milestones', label: 'Milestones', desc: 'Achievements & targets' })
+  }
   if (userPagesAccess.reviews !== false) {
     othersLinks.push({ to: '/reviews', label: 'Reviews', desc: 'Submit and view your event reviews' })
   }
-  
-  if (userPagesAccess.leaderboard !== false) {
-    othersLinks.push({ to: '/leaderboard', label: 'Leaderboard', desc: 'Team performance rankings' })
+  if (userPagesAccess.speakersCRM !== false) {
+    othersLinks.push({ to: '/crm/speakers', label: 'Speakers CRM', desc: 'Speaker pipeline & profiles' })
   }
   if (userPagesAccess.meetings !== false) {
     othersLinks.push({ to: '/meetings', label: 'Call Transcripts', desc: 'Call transcripts and summaries' })
   }
+  othersLinks.push({ to: '/push-notifications', label: 'Push Notifications', desc: 'Enable native notifications on this device' })
+  othersLinks.push({ to: '/profile', label: 'Profile & Preferences', desc: 'Personal details, theme & navigation layout' })
+
+  const isOthersActive = othersLinks.some(link => location.pathname === link.to)
 
   const teamHubLinks = []
   if (userPagesAccess.teamHub !== false) {
@@ -222,7 +245,9 @@ export default function Navbar({ user, userPagesAccess = {} }) {
                 <div className="apple-dropdown-menu" style={{
                   opacity: othersOpen ? 1 : 0,
                   visibility: othersOpen ? 'visible' : 'hidden',
-                  transform: othersOpen ? 'translateX(-50%) translateY(0px)' : 'translateX(-50%) translateY(-8px)'
+                  transform: othersOpen ? 'translateX(-50%) translateY(0px)' : 'translateX(-50%) translateY(-8px)',
+                  maxHeight: '72vh',
+                  overflowY: 'auto'
                 }}>
                   {/* Caret */}
                   <div className="apple-dropdown-caret" />
