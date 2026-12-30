@@ -78,7 +78,9 @@ export default function Navbar({ user, userPagesAccess = {} }) {
   }
 
   // Remaining pages grouped under the "Others" dropdown
-  const othersLinks = []
+  const othersLinks = [
+    { to: '/profile', label: 'Profile & Preferences', desc: 'Personal details, theme & navigation layout' }
+  ]
   if (profile?.has_revenue_logging !== false && userPagesAccess.revenue !== false) {
     othersLinks.push({ to: '/revenue-history', label: 'Revenue History', desc: 'Full revenue logs & history' })
   }
@@ -104,7 +106,6 @@ export default function Navbar({ user, userPagesAccess = {} }) {
     othersLinks.push({ to: '/meetings', label: 'Call Transcripts', desc: 'Call transcripts and summaries' })
   }
   othersLinks.push({ to: '/push-notifications', label: 'Push Notifications', desc: 'Enable native notifications on this device' })
-  othersLinks.push({ to: '/profile', label: 'Profile & Preferences', desc: 'Personal details, theme & navigation layout' })
 
   const isOthersActive = othersLinks.some(link => location.pathname === link.to)
 
