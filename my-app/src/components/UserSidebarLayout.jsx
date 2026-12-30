@@ -25,7 +25,8 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-  Mail
+  Mail,
+  CreditCard
 } from 'lucide-react'
 
 export default function UserSidebarLayout({ user, isDeactivated, featureAccess, userPagesAccess, RestrictedAccessView }) {
@@ -200,6 +201,9 @@ export default function UserSidebarLayout({ user, isDeactivated, featureAccess, 
     if (profile?.has_revenue_logging !== false && access.revenue !== false) {
       growthItems.push({ path: '/revenue', label: 'Revenue', icon: DollarSign })
       growthItems.push({ path: '/revenue-history', label: 'Revenue History', icon: History })
+    }
+    if (access.stripePayments !== false) {
+      growthItems.push({ path: '/stripe-payments', label: 'Stripe Payments', icon: CreditCard })
     }
     if (access.leaderboard !== false) growthItems.push({ path: '/leaderboard', label: 'Leaderboard', icon: Trophy })
     if (access.milestones !== false) growthItems.push({ path: '/milestones', label: 'Milestones', icon: Flag })

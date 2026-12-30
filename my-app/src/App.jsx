@@ -34,6 +34,7 @@ import Meetings from './pages/common/Meetings'
 import UserAiCopilot from './pages/user/UserAiCopilot'
 import UserMailingRoster from './pages/user/UserMailingRoster'
 import UserPushNotifications from './pages/user/UserPushNotifications'
+import UserStripePayments from './pages/user/UserStripePayments'
 
 import SpeakersList from './pages/crm/SpeakersList'
 import SpeakerProfile from './pages/crm/SpeakerProfile'
@@ -457,6 +458,7 @@ function App() {
           <Route path="/home" element={hasProfile && !isAdmin ? <UserHome user={user} /> : <Navigate to="/complete-profile" replace />} />
           <Route path="/team" element={hasProfile && !isAdmin ? withAccess('team', <UserTeam user={user} />) : <Navigate to="/complete-profile" replace />} />
           <Route path="/revenue" element={hasProfile && !isAdmin ? withAccess('revenue', <UserRevenue user={user} />) : <Navigate to="/complete-profile" replace />} />
+          <Route path="/stripe-payments" element={hasProfile && !isAdmin ? withAccess('stripePayments', <UserStripePayments user={user} />) : <Navigate to="/complete-profile" replace />} />
           <Route path="/historical-revenue" element={hasProfile && !isAdmin ? withAccess('revenue', <UserHistoricalRevenue user={user} />) : <Navigate to="/complete-profile" replace />} />
           <Route path="/dis" element={hasProfile && !isAdmin ? withAccess('dis', <UserDis />) : <Navigate to="/complete-profile" replace />} />
           <Route path="/team-analytics" element={hasProfile && !isAdmin ? withAccess('teamHub', <TeamAnalytics user={user} />) : <Navigate to="/complete-profile" replace />} />

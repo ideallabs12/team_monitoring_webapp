@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 
 let mainWindow;
@@ -32,7 +32,7 @@ function createWindow() {
   // Optimize perceived performance by waiting for the renderer to be ready
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
-    
+
     // Open DevTools only after showing, and only in Dev mode
     if (isDev) {
       mainWindow.webContents.openDevTools();
@@ -44,13 +44,21 @@ function createWindow() {
   });
 }
 
+// Allow sensitive pages (e.g. User Stripe Payments) to toggle OS-level screenshot blocking
+ipcMain.on('set-content-protection', (event, enabled) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  if (win && !win.isDestroyed() && typeof win.setContentProtection === 'function') {
+    win.setContentProtection(Boolean(enabled));
+  }
+});
+
 // Hardware acceleration is generally good, but sometimes causes lag on older Windows machines. 
 // We leave it enabled by default, but you can uncomment this if users report UI lag/glitches.
 // app.disableHardwareAcceleration();
 
 app.on('ready', () => {
   createWindow();
-  
+
   // ==========================================
   // TELEMETRY: App Opened
   // ==========================================
