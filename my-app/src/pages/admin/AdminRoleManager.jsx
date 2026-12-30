@@ -173,7 +173,6 @@ export default function AdminRoleManager() {
     { key: 'leaderboard', label: 'Leaderboard' },
     { key: 'milestones', label: 'Milestones' },
     { key: 'reviews', label: 'Reviews' },
-    { key: 'salesAnalytics', label: 'Sales Executive' },
     { key: 'speakersCRM', label: 'Speakers CRM' },
     { key: 'meetings', label: 'Call Transcripts' },
     { key: 'announcements', label: 'Announcements' },

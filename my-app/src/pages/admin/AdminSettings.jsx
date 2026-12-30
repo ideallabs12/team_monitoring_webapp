@@ -359,18 +359,6 @@ export default function AdminSettings() {
     } catch (err) { alert("Wipe failed: " + err.message) }
   }
 
-  const handleWipeSalesLogs = async () => {
-    if (!window.confirm("EXTREME WARNING: This will permanently delete ALL Sales Executive call logs. Proceed?")) return;
-    const check = window.prompt("Type CONFIRM to delete all sales logs:")
-    if (check !== 'CONFIRM') return;
-    
-    try {
-      const { error } = await supabase.from('sales_analytics').delete().neq('id', '00000000-0000-0000-0000-000000000000')
-      if (error) throw error
-      alert("All Sales Logs have been wiped.")
-    } catch (err) { alert("Wipe failed: " + err.message) }
-  }
-
   if (loading) return <div style={{ color: 'var(--apple-text-secondary)', padding: '40px', textAlign: 'center' }}>Loading system settings...</div>
 
   if (!canAccess) return (
@@ -661,9 +649,6 @@ export default function AdminSettings() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', flexGrow: 1, justifyContent: 'flex-start' }}>
           <button onClick={handleWipeDIS} className="apple-btn" style={{ background: 'transparent', color: '#ef4444', border: '1px solid #ef4444', width: '100%', display: 'flex', justifyContent: 'center', gap: '8px' }}>
             <Trash2 size={16} /> Wipe All DIS Reports
-          </button>
-          <button onClick={handleWipeSalesLogs} className="apple-btn" style={{ background: 'transparent', color: '#ef4444', border: '1px solid #ef4444', width: '100%', display: 'flex', justifyContent: 'center', gap: '8px' }}>
-            <Trash2 size={16} /> Wipe All Sales Call Logs
           </button>
         </div>
       </div>

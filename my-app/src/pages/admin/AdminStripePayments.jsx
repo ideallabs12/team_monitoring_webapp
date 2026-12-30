@@ -149,17 +149,27 @@ export default function AdminStripePayments() {
   const [statusBanner, setStatusBanner] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
   const [selectedTx, setSelectedTx] = useState(null)
+  const [claimsByTxId, setClaimsByTxId] = useState({})
+  const [unclaimingId, setUnclaimingId] = useState(null)
   const [newlyArrivedIds, setNewlyArrivedIds] = useState(() => new Set())
   const knownIdsRef = useRef(new Set())
 
   async function fetchTransactions(highlightNew = false) {
     try {
-      const { data, error } = await supabase
-        .from('stripe_transactions')
-        .select('*')
-        .order('paid_at', { ascending: false })
-        .limit(500)
+      const [txRes, claimsRes] = await Promise.all([
+        supabase
+          .from('stripe_transactions')
+          .select('*')
+          .order('paid_at', { ascending: false })
+          .limit(500),
+        supabase
+          .from('monthly_revenues')
+          .select('id, stripe_transaction_id, user_id, team_id, amount, revenue_month, week_number, source, created_at, profiles:user_id(first_name, last_name, email), teams(name)')
+          .not('stripe_transaction_id', 'is', null)
+          .limit(500)
+      ])
 
+      const { data, error } = txRes
       if (error) {
         if (error.code === '42P01' || error.message?.includes('does not exist') || error.code === 'PGRST205') {
           setTableMissing(true)
@@ -167,6 +177,26 @@ export default function AdminStripePayments() {
           return
         }
         throw error
+      }
+
+      if (!claimsRes.error && Array.isArray(claimsRes.data)) {
+        const map = {}
+        claimsRes.data.forEach((c) => {
+          if (c.stripe_transaction_id) {
+            const fullName = [c.profiles?.first_name, c.profiles?.last_name].filter(Boolean).join(' ').trim()
+            map[c.stripe_transaction_id] = {
+              revenueId: c.id,
+              userId: c.user_id,
+              claimedByName: fullName || c.profiles?.email || 'Team Member',
+              teamName: c.teams?.name || '—',
+              revenueMonth: c.revenue_month,
+              weekNumber: c.week_number,
+              source: c.source,
+              claimedAt: c.created_at
+            }
+          }
+        })
+        setClaimsByTxId(map)
       }
 
       const rows = data || []
@@ -207,6 +237,39 @@ export default function AdminStripePayments() {
       supabase.removeChannel(channel)
     }
   }, [])
+
+  async function handleAdminUnclaim(tx) {
+    const claim = claimsByTxId[tx.id]
+    if (!claim || unclaimingId) return
+    if (
+      !window.confirm(
+        `Unclaim this ${formatMoney(tx.amount, tx.currency)} payment from ${claim.claimedByName}?\n\nThis will delete the linked Stripe Verified revenue entry so the rightful user can claim it.`
+      )
+    ) {
+      return
+    }
+
+    setUnclaimingId(tx.id)
+    try {
+      const { error } = await supabase.rpc('admin_unclaim_stripe_payment', {
+        p_transaction_id: tx.id
+      })
+      if (error) throw error
+      setStatusBanner({
+        type: 'success',
+        message: `Unclaimed payment from ${claim.claimedByName}. It is now available to be claimed again.`
+      })
+      await fetchTransactions(false)
+    } catch (err) {
+      console.error('Error unclaiming payment:', err)
+      setStatusBanner({
+        type: 'error',
+        message: err.message || 'Failed to unclaim payment.'
+      })
+    } finally {
+      setUnclaimingId(null)
+    }
+  }
 
   const modeFilteredAll = useMemo(() => {
     return transactions.filter((t) => {
@@ -901,6 +964,7 @@ export default function AdminStripePayments() {
                   <th>Amount</th>
                   {activeDashboard === 'united' && <th>Company</th>}
                   <th>Status</th>
+                  <th>Claimed By</th>
                   <th>Customer & Description</th>
                   <th>Charge ID</th>
                   <th>Date</th>
@@ -948,6 +1012,33 @@ export default function AdminStripePayments() {
                         </span>
                         {!tx.livemode && (
                           <span className="sp-mode-chip sp-mode-test">Test</span>
+                        )}
+                      </td>
+
+                      <td>
+                        {claimsByTxId[tx.id] ? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              padding: '3px 9px',
+                              borderRadius: '999px',
+                              fontSize: '0.73rem',
+                              fontWeight: 700,
+                              background: 'rgba(16, 185, 129, 0.12)',
+                              color: '#10b981',
+                              border: '1px solid rgba(16, 185, 129, 0.25)',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            <CheckCircle2 size={12} />
+                            {claimsByTxId[tx.id].claimedByName}
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '0.75rem', color: 'var(--apple-text-secondary)', opacity: 0.7 }}>
+                            Unclaimed
+                          </span>
                         )}
                       </td>
 
@@ -1107,6 +1198,70 @@ export default function AdminStripePayments() {
                     <span className="sp-detail-val" style={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>
                       {selectedTx.stripe_payment_intent_id}
                     </span>
+                  </div>
+                )}
+              </div>
+
+              {/* ── Revenue Claim Info & Admin Unclaim ── */}
+              <div
+                style={{
+                  padding: '14px 16px',
+                  borderRadius: '12px',
+                  border: claimsByTxId[selectedTx.id]
+                    ? '1px solid rgba(16, 185, 129, 0.3)'
+                    : '1px solid var(--apple-border)',
+                  background: claimsByTxId[selectedTx.id]
+                    ? 'rgba(16, 185, 129, 0.06)'
+                    : 'rgba(128, 128, 128, 0.05)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--apple-text-secondary)' }}>
+                    Revenue Claim Status
+                  </span>
+                  {claimsByTxId[selectedTx.id] ? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', fontWeight: 700, color: '#10b981' }}>
+                      <CheckCircle2 size={13} /> Claimed
+                    </span>
+                  ) : (
+                    <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--apple-text-secondary)' }}>
+                      Unclaimed
+                    </span>
+                  )}
+                </div>
+
+                {claimsByTxId[selectedTx.id] ? (
+                  <>
+                    <div style={{ fontSize: '0.84rem', color: 'var(--apple-text-primary)', lineHeight: 1.5 }}>
+                      <div><strong>Claimed By:</strong> {claimsByTxId[selectedTx.id].claimedByName}</div>
+                      <div><strong>Team:</strong> {claimsByTxId[selectedTx.id].teamName}</div>
+                      <div>
+                        <strong>Logged Period:</strong> {claimsByTxId[selectedTx.id].revenueMonth} · Week {claimsByTxId[selectedTx.id].weekNumber}
+                        {claimsByTxId[selectedTx.id].source ? ` · ${claimsByTxId[selectedTx.id].source}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="sp-btn"
+                      onClick={() => handleAdminUnclaim(selectedTx)}
+                      disabled={unclaimingId === selectedTx.id}
+                      style={{
+                        borderColor: 'rgba(239, 68, 68, 0.4)',
+                        color: '#ef4444',
+                        background: 'rgba(239, 68, 68, 0.08)',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <RotateCcw size={14} />
+                      {unclaimingId === selectedTx.id ? 'Unclaiming...' : 'Unclaim Payment (Remove Revenue Entry)'}
+                    </button>
+                  </>
+                ) : (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--apple-text-secondary)' }}>
+                    No user has claimed this Stripe payment yet.
                   </div>
                 )}
               </div>

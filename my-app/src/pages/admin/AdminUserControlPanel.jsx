@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useParams, Link, useOutletContext } from 'react-router-dom'
 import { supabase } from '../../supabaseClient'
-import { Shield, Key, AlertTriangle, Activity, Trash2, ArrowLeft, User as UserIcon, PhoneCall, MapPin } from 'lucide-react'
+import { Shield, Key, AlertTriangle, Activity, Trash2, ArrowLeft, User as UserIcon, MapPin } from 'lucide-react'
 
 export default function AdminUserControlPanel() {
   const { user: adminUser, featureAccess } = useOutletContext() || {}
@@ -14,7 +14,6 @@ export default function AdminUserControlPanel() {
   const [revenues, setRevenues] = useState([])
   const [disReports, setDisReports] = useState([])
   const [auditLogs, setAuditLogs] = useState([])
-  const [salesLogs, setSalesLogs] = useState([])
 
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -25,13 +24,12 @@ export default function AdminUserControlPanel() {
   useEffect(() => {
     async function loadData() {
       try {
-        const [profileRes, teamsRes, revRes, disRes, auditRes, salesRes] = await Promise.all([
+        const [profileRes, teamsRes, revRes, disRes, auditRes] = await Promise.all([
           supabase.from('profiles').select('*').eq('id', id).single(),
           supabase.from('teams').select('*').order('name', { ascending: true }),
           supabase.from('monthly_revenues').select('*').eq('user_id', id),
           supabase.from('dis_reports').select('*').eq('user_id', id),
-          supabase.from('audit_logs').select('*').eq('user_id', id).order('created_at', { ascending: false }).limit(50),
-          supabase.from('sales_analytics').select('*, teams(name), profiles:member_id(first_name, last_name)').eq('entered_by', id).order('call_date', { ascending: false })
+          supabase.from('audit_logs').select('*').eq('user_id', id).order('created_at', { ascending: false }).limit(50)
         ])
 
         if (profileRes.error) throw profileRes.error
@@ -53,7 +51,6 @@ export default function AdminUserControlPanel() {
         setRevenues(revRes.data || [])
         setDisReports(disRes.data || [])
         setAuditLogs(auditRes.data || [])
-        setSalesLogs(salesRes.data || [])
         setNewTeamId(profileRes.data.team_id || '')
       } catch (err) {
         console.error('Error loading user data:', err)
@@ -118,7 +115,6 @@ export default function AdminUserControlPanel() {
       let readableField = field
       if (field === 'has_revenue_logging') readableField = 'Revenue Logging'
       else if (field === 'has_dis_reporting') readableField = 'DIS Reporting'
-      else if (field === 'is_sales_executive') readableField = 'Sales Executive'
       else if (field === 'require_gps_attendance') readableField = 'Require GPS Attendance'
       else if (field === 'wfh_enabled') readableField = 'Work From Home'
       else if (field === 'exclude_from_analytics') readableField = 'Exclude from Analytics'
@@ -515,16 +511,6 @@ export default function AdminUserControlPanel() {
               </button>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--apple-border)' }}>
-              <span style={{ fontSize: '0.9rem', color: '#e2e8f0', fontWeight: '500' }}>Sales Executive</span>
-              <button
-                onClick={() => handleToggleAccess('is_sales_executive', user.is_sales_executive)}
-                disabled={saving}
-                style={{ position: 'relative', display: 'inline-block', width: '40px', minWidth: '40px', height: '24px', minHeight: '24px', borderRadius: '14px', padding: 0, background: user.is_sales_executive  ? 'var(--apple-accent-blue)' : 'rgba(150, 150, 150, 0.25)', border: '1px solid rgba(255, 255, 255, 0.05)', cursor: 'pointer', transition: 'background 150ms ease', flexShrink: 0 }}
-              >
-                <div style={{ width: '22px', height: '22px', borderRadius: '50%', background: '#ffffff', boxShadow: '0 2px 4px rgba(0,0,0,0.2)', position: 'absolute', top: '50%', transform: 'translateY(-50%)', left: user.is_sales_executive  ? '16px' : '0px', transition: 'left 150ms ease' }} />
-              </button>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: '12px 16px', borderRadius: '12px', border: '1px solid var(--apple-border)' }}>
               <span style={{ fontSize: '0.9rem', color: '#e2e8f0', fontWeight: '500' }}>Development Mode (Lockout)</span>
               <button
                 onClick={handleToggleMaintenanceModeForced}
@@ -684,60 +670,6 @@ export default function AdminUserControlPanel() {
             )}
           </div>
         </div>
-
-        {/* Sales Analytics (Only if is_sales_executive) */}
-        {user.is_sales_executive && (
-          <div className="apple-card" style={{ padding: '24px', gridColumn: '1 / -1' }}>
-            <h3 className="apple-title-small" style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <PhoneCall size={18} style={{ color: '#4ade80' }} /> Sales Executive Analytics
-            </h3>
-            
-            {/* Summary Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '20px', marginBottom: '24px' }}>
-              <div style={{ padding: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--apple-border)', borderRadius: '12px' }}>
-                <div style={{ fontSize: '0.85rem', color: 'var(--apple-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px', fontWeight: '600' }}>Total Calls Logged</div>
-                <div style={{ fontSize: '2rem', fontWeight: '700', color: '#fff' }}>{salesLogs.length}</div>
-              </div>
-              <div style={{ padding: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--apple-border)', borderRadius: '12px' }}>
-                <div style={{ fontSize: '0.85rem', color: 'var(--apple-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '8px', fontWeight: '600' }}>Total Revenue Generated</div>
-                <div style={{ fontSize: '2rem', fontWeight: '700', color: '#4ade80' }}>
-                  ${salesLogs.reduce((sum, log) => sum + Number(log.sales_revenue), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
-              </div>
-            </div>
-
-            {/* List */}
-            <div style={{ maxHeight: '400px', overflowY: 'auto', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--apple-border)', borderRadius: '12px' }}>
-              {salesLogs.length > 0 ? (
-                <div style={{ minWidth: '600px' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1.5fr auto', padding: '12px 16px', borderBottom: '1px solid var(--apple-border)', fontSize: '0.75rem', fontWeight: '600', color: 'var(--apple-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    <div>Date</div>
-                    <div>Team & Member</div>
-                    <div>Speaker</div>
-                    <div style={{ textAlign: 'right' }}>Revenue</div>
-                  </div>
-                  {salesLogs.map(log => (
-                    <div key={log.id} style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1.5fr auto', padding: '16px', borderBottom: '1px solid rgba(255,255,255,0.03)', alignItems: 'center' }}>
-                      <div style={{ fontSize: '0.9rem' }}>{new Date(log.call_date).toLocaleDateString()}</div>
-                      <div>
-                        <div style={{ fontSize: '0.9rem' }}>{log.teams?.name || 'Unknown'}</div>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--apple-text-secondary)' }}>{log.profiles?.first_name} {log.profiles?.last_name}</div>
-                      </div>
-                      <div style={{ fontSize: '0.9rem', fontWeight: '500' }}>{log.speaker_name}</div>
-                      <div style={{ fontSize: '0.95rem', fontWeight: '600', color: Number(log.sales_revenue) > 0 ? '#4ade80' : 'var(--apple-text-secondary)', textAlign: 'right' }}>
-                        ${Number(log.sales_revenue).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ padding: '40px', textAlign: 'center', color: 'var(--apple-text-secondary)', fontStyle: 'italic' }}>
-                  No call logs found for this executive.
-                </div>
-              )}
-            </div>
-          </div>
-        )}
 
       </div>
     </div>

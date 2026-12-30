@@ -15,7 +15,7 @@ export default function Navbar({ user, userPagesAccess = {} }) {
 
   useEffect(() => {
     if (user) {
-      supabase.from('profiles').select('has_revenue_logging, has_dis_reporting, platform_role, is_sales_executive').eq('id', user.id).single()
+      supabase.from('profiles').select('has_revenue_logging, has_dis_reporting, platform_role').eq('id', user.id).single()
         .then(({ data }) => {
           if (data) setProfile(data)
         })
@@ -55,7 +55,7 @@ export default function Navbar({ user, userPagesAccess = {} }) {
   }
 
   const isActive = (path) => location.pathname === path
-  const isOthersActive = ['/sales-analytics', '/reviews'].includes(location.pathname)
+  const isOthersActive = ['/reviews'].includes(location.pathname)
   const isTeamHubActive = ['/team-analytics', '/team-management', '/team-dis-report'].includes(location.pathname)
 
   const navLinks = [
@@ -68,8 +68,6 @@ export default function Navbar({ user, userPagesAccess = {} }) {
   
   if (profile?.has_revenue_logging !== false && userPagesAccess.revenue !== false) navLinks.push({ to: '/revenue', label: 'Revenue' })
   if (profile?.has_dis_reporting !== false && userPagesAccess.dis !== false) navLinks.push({ to: '/dis', label: 'My DIS' })
-  
-  navLinks.push({ to: '/mailing-roster', label: 'Mailing Roster' })
 
   // Sub-links under "Others" — easy to extend later
   const othersLinks = [
@@ -85,10 +83,6 @@ export default function Navbar({ user, userPagesAccess = {} }) {
   }
   if (userPagesAccess.meetings !== false) {
     othersLinks.push({ to: '/meetings', label: 'Call Transcripts', desc: 'Call transcripts and summaries' })
-  }
-  
-  if (profile?.is_sales_executive && userPagesAccess.salesAnalytics !== false) {
-    othersLinks.push({ to: '/sales-analytics', label: 'Sales Executive', desc: 'Call activity & analytics' })
   }
 
   const teamHubLinks = []

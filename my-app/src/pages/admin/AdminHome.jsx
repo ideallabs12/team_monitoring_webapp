@@ -44,7 +44,7 @@ const pctBorder= (v) => (v > 0 ? 'rgba(52,211,153,0.25)' : v < 0 ? 'rgba(255,69,
 
 const TEAM_COLORS = ['#0071e3', '#30d5c8', '#ff9f0a', '#af52de', '#ff2d55', '#ffcc00', '#5ac8fa']
 
-let adminHomeCache = { loaded: false, teams: [], profiles: [], revenues: [], targets: [], disReports: [], salesLogs: [] }
+let adminHomeCache = { loaded: false, teams: [], profiles: [], revenues: [], targets: [], disReports: [] }
 
 /* ─── Custom tooltip for charts ─────────────────────────────────────────────── */
 function ChartTooltip({ active, payload, label }) {
@@ -206,7 +206,6 @@ export default function AdminHome() {
   const [revenues, setRevenues]   = useState(adminHomeCache.revenues)
   const [targets, setTargets]     = useState(adminHomeCache.targets)
   const [disReports, setDisReports] = useState(adminHomeCache.disReports)
-  const [salesLogs, setSalesLogs] = useState(adminHomeCache.salesLogs)
   const [clock, setClock]         = useState(new Date())
   const [theme, setTheme]         = useState(getSystemTheme)
   const navigate = useNavigate()
@@ -233,21 +232,19 @@ export default function AdminHome() {
     async function loadData() {
       try {
         const today = new Date().toISOString().split('T')[0]
-        const [teamsRes, profilesRes, r, targetRes, disRes, salesRes] = await Promise.all([
+        const [teamsRes, profilesRes, r, targetRes, disRes] = await Promise.all([
           supabase.from('teams').select('*').order('name', { ascending: true }),
           supabase.from('profiles').select('*'),
           fetchAllMonthlyRevenues(),
           supabase.from('monthly_targets').select('*'),
-          supabase.from('dis_reports').select('user_id').eq('report_date', today),
-          supabase.from('sales_analytics').select('entered_by, sales_revenue, call_date')
+          supabase.from('dis_reports').select('user_id').eq('report_date', today)
         ])
         const t  = teamsRes.data   || []
         const p  = profilesRes.data || []
         const tg = targetRes.data   || []
         const d  = disRes.data      || []
-        const sl = salesRes.data    || []
-        setTeams(t); setProfiles(p); setRevenues(r || []); setTargets(tg); setDisReports(d); setSalesLogs(sl)
-        adminHomeCache = { loaded: true, teams: t, profiles: p, revenues: r || [], targets: tg, disReports: d, salesLogs: sl }
+        setTeams(t); setProfiles(p); setRevenues(r || []); setTargets(tg); setDisReports(d)
+        adminHomeCache = { loaded: true, teams: t, profiles: p, revenues: r || [], targets: tg, disReports: d }
       } catch (err) {
         console.error('Error loading admin home data:', err)
       } finally {
@@ -280,40 +277,6 @@ export default function AdminHome() {
     () => profiles.filter(p => p.platform_role !== 'admin' && !p.is_deactivated),
     [profiles]
   )
-
-  const topSalesExecutive = useMemo(() => {
-    if (!salesLogs || !salesLogs.length || !profiles || !profiles.length) return null
-    const currentYearStr = new Date().getFullYear().toString()
-    const currentMonthNum = (new Date().getMonth() + 1).toString().padStart(2, '0')
-    const currentPrefix = `${currentYearStr}-${currentMonthNum}`
-    
-    const stats = {}
-    salesLogs.forEach(log => {
-      if (log.call_date && log.call_date.startsWith(currentPrefix)) {
-        if (!stats[log.entered_by]) stats[log.entered_by] = { calls: 0, revenue: 0 }
-        stats[log.entered_by].calls += 1
-        stats[log.entered_by].revenue += Number(log.sales_revenue || 0)
-      }
-    })
-    
-    let topId = null
-    let maxRev = -1
-    Object.keys(stats).forEach(id => {
-      if (stats[id].revenue > maxRev) {
-        maxRev = stats[id].revenue
-        topId = id
-      }
-    })
-    
-    if (!topId) return null
-    
-    const profile = profiles.find(p => p.id === topId)
-    return {
-      name: profile ? `${profile.first_name} ${profile.last_name}` : 'Unknown',
-      calls: stats[topId].calls,
-      revenue: stats[topId].revenue
-    }
-  }, [salesLogs, profiles])
 
   const months12 = useMemo(() => getLastNMonths(12).reverse(), [])
 

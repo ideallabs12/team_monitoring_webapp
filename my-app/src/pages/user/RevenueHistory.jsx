@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../supabaseClient'
 import { normalizeMonth, formatRevenueMonth, MONTH_NAMES, parseRevenueMonth } from '../../utils/revenueUtils'
-import { Search, TrendingUp, Filter, ChevronDown, X, Edit2, Trash2, Clock } from 'lucide-react'
+import { Search, TrendingUp, Filter, ChevronDown, X, Edit2, Trash2, Clock, ShieldCheck, Lock } from 'lucide-react'
 
 const SOURCE_OPTIONS = ['All', 'Instagram', 'Facebook', 'TikTok', 'Twitter', 'LinkedIn', 'Email Marketing', 'Organic Search', 'Referral', 'Website', 'Other', 'Unknown']
 
@@ -105,6 +105,10 @@ export default function RevenueHistoryTab({ revenues, setRevenues, isAdminView }
   }
 
   async function handleDelete(record) {
+    if (!isAdminView && record.stripe_transaction_id) {
+      alert('Stripe Verified revenue entries cannot be deleted. Contact an administrator if this was claimed by mistake.')
+      return
+    }
     if (!window.confirm('Are you sure you want to delete this revenue entry?')) return
     try {
       const { error } = await supabase.from('monthly_revenues').delete().eq('id', record.id)
@@ -116,6 +120,10 @@ export default function RevenueHistoryTab({ revenues, setRevenues, isAdminView }
   }
 
   function startEdit(record) {
+    if (!isAdminView && record.stripe_transaction_id) {
+      alert('Stripe Verified revenue entries cannot be edited. Contact an administrator if this was claimed by mistake.')
+      return
+    }
     setEditingRecord(record)
     setEditAmount(String(record.amount || ''))
     setEditSource(record.source || 'Instagram')
@@ -335,7 +343,8 @@ export default function RevenueHistoryTab({ revenues, setRevenues, isAdminView }
                 <tbody>
                   {filtered.map((record, idx) => {
                     const monthStr = normalizeMonth(record.revenue_month)
-                    const isHistorical = record.entered_by !== record.user_id || !record.week_number
+                    const isStripeVerified = Boolean(record.stripe_transaction_id)
+                    const isHistorical = !isStripeVerified && (record.entered_by !== record.user_id || !record.week_number)
                     return (
                       <tr
                         key={record.id}
@@ -351,6 +360,13 @@ export default function RevenueHistoryTab({ revenues, setRevenues, isAdminView }
                           {record.created_at && (
                             <div style={{ fontSize: '0.72rem', marginTop: '4px', opacity: 0.8 }}>
                               {new Date(record.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                            </div>
+                          )}
+                          {isStripeVerified && (
+                            <div style={{ marginTop: '5px' }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.64rem', background: 'rgba(16,185,129,0.14)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '999px', padding: '2px 7px', fontWeight: '700', letterSpacing: '0.02em' }}>
+                                <ShieldCheck size={11} /> STRIPE VERIFIED
+                              </span>
                             </div>
                           )}
                           {isHistorical && (
@@ -384,12 +400,20 @@ export default function RevenueHistoryTab({ revenues, setRevenues, isAdminView }
                           ${Number(record.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
                         <td style={{ padding: '16px 20px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                          <button onClick={() => startEdit(record)} style={{ background: 'none', border: 'none', color: 'var(--apple-accent-blue)', cursor: 'pointer', padding: '4px', marginRight: '8px', opacity: 0.8 }} title="Edit">
-                            <Edit2 size={16} />
-                          </button>
-                          <button onClick={() => handleDelete(record)} style={{ background: 'none', border: 'none', color: 'var(--apple-accent-red)', cursor: 'pointer', padding: '4px', opacity: 0.8 }} title="Delete">
-                            <Trash2 size={16} />
-                          </button>
+                          {isStripeVerified && !isAdminView ? (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', color: 'var(--apple-text-secondary)', opacity: 0.75 }} title="Locked — Stripe Verified revenue can only be modified by an Admin">
+                              <Lock size={13} /> Locked
+                            </span>
+                          ) : (
+                            <>
+                              <button onClick={() => startEdit(record)} style={{ background: 'none', border: 'none', color: 'var(--apple-accent-blue)', cursor: 'pointer', padding: '4px', marginRight: '8px', opacity: 0.8 }} title="Edit">
+                                <Edit2 size={16} />
+                              </button>
+                              <button onClick={() => handleDelete(record)} style={{ background: 'none', border: 'none', color: 'var(--apple-accent-red)', cursor: 'pointer', padding: '4px', opacity: 0.8 }} title="Delete">
+                                <Trash2 size={16} />
+                              </button>
+                            </>
+                          )}
                         </td>
                       </tr>
                     )
@@ -413,13 +437,19 @@ export default function RevenueHistoryTab({ revenues, setRevenues, isAdminView }
             <div className="apple-mobile-list-card" style={{ padding: '16px' }}>
               {filtered.map(record => {
                 const monthStr = normalizeMonth(record.revenue_month)
-                const isHistorical = !record.week_number
+                const isStripeVerified = Boolean(record.stripe_transaction_id)
+                const isHistorical = !isStripeVerified && !record.week_number
                 return (
                   <div key={record.id} className="apple-mobile-list-item">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px', flexWrap: 'wrap' }}>
                           <div style={{ fontWeight: '700', color: '#fff', fontSize: '0.95rem' }}>{formatRevenueMonth(monthStr)}</div>
+                          {isStripeVerified && (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.62rem', background: 'rgba(16,185,129,0.14)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '999px', padding: '1px 6px', fontWeight: '700' }}>
+                              <ShieldCheck size={10} /> STRIPE VERIFIED
+                            </span>
+                          )}
                           {isHistorical && (
                             <span style={{ fontSize: '0.6rem', background: 'rgba(255,159,10,0.12)', color: '#ff9f0a', border: '1px solid rgba(255,159,10,0.25)', borderRadius: '4px', padding: '1px 5px', fontWeight: '700' }}>HISTORICAL</span>
                           )}
@@ -439,12 +469,20 @@ export default function RevenueHistoryTab({ revenues, setRevenues, isAdminView }
                       <div style={{ fontWeight: '800', color: 'var(--apple-accent-green)', fontSize: '1.05rem', whiteSpace: 'nowrap', textAlign: 'right' }}>
                         ${Number(record.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         <div style={{ marginTop: '8px', display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                          <button onClick={() => startEdit(record)} style={{ background: 'rgba(0,113,227,0.1)', border: '1px solid rgba(0,113,227,0.2)', borderRadius: '6px', color: 'var(--apple-accent-blue)', cursor: 'pointer', padding: '4px 8px', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem' }}>
-                            <Edit2 size={12} /> Edit
-                          </button>
-                          <button onClick={() => handleDelete(record)} style={{ background: 'rgba(255,69,58,0.1)', border: '1px solid rgba(255,69,58,0.2)', borderRadius: '6px', color: 'var(--apple-accent-red)', cursor: 'pointer', padding: '4px 8px', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem' }}>
-                            <Trash2 size={12} /> Delete
-                          </button>
+                          {isStripeVerified && !isAdminView ? (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', color: 'var(--apple-text-secondary)', opacity: 0.75 }}>
+                              <Lock size={12} /> Locked
+                            </span>
+                          ) : (
+                            <>
+                              <button onClick={() => startEdit(record)} style={{ background: 'rgba(0,113,227,0.1)', border: '1px solid rgba(0,113,227,0.2)', borderRadius: '6px', color: 'var(--apple-accent-blue)', cursor: 'pointer', padding: '4px 8px', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem' }}>
+                                <Edit2 size={12} /> Edit
+                              </button>
+                              <button onClick={() => handleDelete(record)} style={{ background: 'rgba(255,69,58,0.1)', border: '1px solid rgba(255,69,58,0.2)', borderRadius: '6px', color: 'var(--apple-accent-red)', cursor: 'pointer', padding: '4px 8px', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem' }}>
+                                <Trash2 size={12} /> Delete
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

@@ -25,14 +25,12 @@ import ResetPassword from './pages/homeprofile/ResetPassword'
 import Leaderboard from './pages/user/Leaderboard'
 import Milestones from './pages/user/Milestones'
 import TeamDisReport from './pages/user/TeamDisReport'
-import SalesExecutive from './pages/user/SalesExecutive'
 import UserReviews from './pages/user/UserReviews'
 import UserSettings from './pages/user/UserSettings'
 import Attendance from './pages/user/Attendance'
 import UserAnnouncements from './pages/user/UserAnnouncements'
 import Meetings from './pages/common/Meetings'
 import UserAiCopilot from './pages/user/UserAiCopilot'
-import UserMailingRoster from './pages/user/UserMailingRoster'
 import UserPushNotifications from './pages/user/UserPushNotifications'
 import UserStripePayments from './pages/user/UserStripePayments'
 
@@ -466,7 +464,6 @@ function App() {
           <Route path="/team-dis-report" element={hasProfile && !isAdmin ? withAccess('teamHub', <TeamDisReport user={user} />) : <Navigate to="/complete-profile" replace />} />
           <Route path="/leaderboard" element={hasProfile && !isAdmin ? (systemSettings.show_leaderboard ? withAccess('leaderboard', <Leaderboard user={user} />) : <Navigate to="/home" replace />) : <Navigate to="/complete-profile" replace />} />
           <Route path="/milestones" element={hasProfile && !isAdmin ? withAccess('milestones', <Milestones user={user} />) : <Navigate to="/complete-profile" replace />} />
-          <Route path="/sales-analytics" element={hasProfile && !isAdmin ? withAccess('salesAnalytics', <SalesExecutive user={user} />) : <Navigate to="/complete-profile" replace />} />
           <Route path="/reviews" element={hasProfile && !isAdmin ? withAccess('reviews', <UserReviews user={user} />) : <Navigate to="/complete-profile" replace />} />
           <Route path="/profile" element={hasProfile && !isAdmin ? <ProfileSettings user={user} /> : <Navigate to="/complete-profile" replace />} />
           <Route path="/settings" element={<Navigate to="/profile" replace />} />
@@ -475,7 +472,6 @@ function App() {
 
           <Route path="/announcements" element={hasProfile && !isAdmin ? withAccess('announcements', <UserAnnouncements user={user} />) : <Navigate to="/home" replace />} />
           <Route path="/meetings" element={hasProfile && !isAdmin ? withAccess('meetings', <Meetings user={user} />) : <Navigate to="/complete-profile" replace />} />
-          <Route path="/mailing-roster" element={hasProfile && !isAdmin ? <UserMailingRoster /> : <Navigate to="/complete-profile" replace />} />
           <Route path="/push-notifications" element={hasProfile && !isAdmin ? <UserPushNotifications user={user} /> : <Navigate to="/complete-profile" replace />} />
           <Route path="/virtual-events" element={hasProfile && !isAdmin ? withAccess('virtualEvents', <VirtualTemplatesHome />) : <Navigate to="/complete-profile" replace />} />
           <Route path="/virtual-events/template3" element={hasProfile && !isAdmin ? withAccess('virtualEvents', <Template3 />) : <Navigate to="/complete-profile" replace />} />
@@ -491,7 +487,6 @@ function App() {
         <Route path="/admin" element={isAdmin ? <AdminLayout user={user} isDeactivated={isDeactivated} isExecutive={isExecutive} featureAccess={featureAccess} /> : <Navigate to="/" replace />}>
           <Route index element={<Navigate to="home" replace />} />
           <Route path="home" element={<AdminHome />} />
-          <Route path="mailing-roster" element={<UserMailingRoster />} />
           <Route path="mtd-contributors" element={<MtdContributors />} />
           <Route path="role-manager" element={<AdminRoleManager />} />
           <Route path="teams" element={<AdminTeams />} />

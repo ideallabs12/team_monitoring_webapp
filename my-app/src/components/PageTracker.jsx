@@ -25,7 +25,6 @@ export default function PageTracker({ user }) {
       if (pathname === '/team-dis-report') return 'Team DIS Report';
       if (pathname === '/leaderboard') return 'Leaderboard';
       if (pathname === '/milestones') return 'Milestones';
-      if (pathname === '/sales-analytics') return 'Sales Analytics';
       if (pathname === '/reviews') return 'Reviews';
       if (pathname === '/profile') return 'Profile Settings';
       
