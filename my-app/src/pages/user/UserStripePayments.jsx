@@ -17,7 +17,9 @@ import {
   X,
   Calendar,
   Users,
-  Link2
+  Link2,
+  Split,
+  DollarSign
 } from 'lucide-react'
 import './UserStripePayments.css'
 
@@ -161,6 +163,9 @@ export default function UserStripePayments({ user }) {
   const [claimTarget, setClaimTarget] = useState(null)
   const [claimTeamId, setClaimTeamId] = useState('')
   const [claimSource, setClaimSource] = useState('Instagram')
+  const [claimType, setClaimType] = useState('full') // 'full' | 'split'
+  const [splitOption, setSplitOption] = useState('half') // 'half' | 'custom'
+  const [customAmount, setCustomAmount] = useState('')
   const [claiming, setClaiming] = useState(false)
   const [claimModalError, setClaimModalError] = useState(null)
 
@@ -343,9 +348,20 @@ export default function UserStripePayments({ user }) {
     }
   }, [triggerSecurityBlock])
 
+  const getRemainingAmount = (payment) => {
+    if (!payment) return 0
+    if (payment.remaining_amount !== undefined && payment.remaining_amount !== null) {
+      return Math.max(0, Math.round(Number(payment.remaining_amount) * 100) / 100)
+    }
+    return payment.is_claimed ? 0 : Math.round(Number(payment.amount || 0) * 100) / 100
+  }
+
   const openClaimModal = (payment) => {
     setClaimModalError(null)
     setClaimSource('Instagram')
+    setClaimType('full')
+    setSplitOption('half')
+    setCustomAmount('')
     if (assignedTeams.length > 0 && !claimTeamId) {
       setClaimTeamId(assignedTeams[0].id)
     }
@@ -358,12 +374,61 @@ export default function UserStripePayments({ user }) {
     setClaimModalError(null)
   }
 
+  const targetRemaining = getRemainingAmount(claimTarget)
+  const targetHalfAmount = Math.round((targetRemaining * 100) / 2) / 100
+  const canSplitHalf = targetRemaining >= 0.02
+
+  const customValidation = useMemo(() => {
+    if (claimType !== 'split' || splitOption !== 'custom') {
+      return { valid: true, value: null, error: null }
+    }
+    const raw = String(customAmount).trim()
+    if (!raw) return { valid: false, value: null, error: 'Enter the amount you want to claim.' }
+    if (!/^\d+(\.\d{1,2})?$/.test(raw)) {
+      return { valid: false, value: null, error: 'Enter a valid amount with up to 2 decimal places.' }
+    }
+    const num = Math.round(Number(raw) * 100) / 100
+    if (!Number.isFinite(num) || num < 0.01) {
+      return { valid: false, value: null, error: 'Amount must be at least $0.01.' }
+    }
+    if (num > targetRemaining) {
+      return {
+        valid: false,
+        value: null,
+        error: `Amount cannot exceed the remaining balance (${formatCurrency(targetRemaining, claimTarget?.currency)}).`
+      }
+    }
+    return { valid: true, value: num, error: null }
+  }, [claimType, splitOption, customAmount, targetRemaining, claimTarget?.currency])
+
+  const previewClaimAmount = useMemo(() => {
+    if (!claimTarget) return 0
+    if (claimType === 'full') return targetRemaining
+    if (splitOption === 'half') return canSplitHalf ? targetHalfAmount : 0
+    return customValidation.valid && customValidation.value ? customValidation.value : 0
+  }, [claimTarget, claimType, splitOption, targetRemaining, canSplitHalf, targetHalfAmount, customValidation])
+
+  const previewRemainingAfter = Math.max(
+    0,
+    Math.round((targetRemaining - previewClaimAmount) * 100) / 100
+  )
+
   const handleConfirmClaim = async (e) => {
     e.preventDefault()
     if (!claimTarget || claiming) return
 
     if (!claimTeamId) {
       setClaimModalError('No team is assigned to your profile. Please contact an administrator.')
+      return
+    }
+
+    const rpcMode = claimType === 'full' ? 'full' : splitOption
+    if (rpcMode === 'half' && !canSplitHalf) {
+      setClaimModalError('Remaining balance is too small to split 50/50.')
+      return
+    }
+    if (rpcMode === 'custom' && !customValidation.valid) {
+      setClaimModalError(customValidation.error || 'Please enter a valid custom amount.')
       return
     }
 
@@ -375,19 +440,24 @@ export default function UserStripePayments({ user }) {
       const { data, error } = await supabase.rpc('claim_stripe_payment', {
         p_transaction_id: claimTarget.transaction_id,
         p_team_id: claimTeamId,
-        p_source: claimSource
+        p_source: claimSource,
+        p_claim_mode: rpcMode,
+        p_amount: rpcMode === 'custom' ? customValidation.value : null
       })
 
       if (error) throw error
 
       const row = Array.isArray(data) ? data[0] : data
-      const claimedAmount = formatCurrency(row?.amount ?? claimTarget.amount, claimTarget.currency)
+      const claimedAmount = formatCurrency(row?.amount ?? previewClaimAmount, claimTarget.currency)
       const speaker = row?.customer_name || claimTarget.customer_name || 'Unnamed Speaker'
       const period = deriveRevenuePeriodFromPaidAt(claimTarget.paid_at)
+      const leftAfter = Number(row?.remaining_amount ?? previewRemainingAfter)
 
       setClaimTarget(null)
       setSuccessMsg(
-        `Claimed ${claimedAmount} for ${speaker} — logged to ${period.monthLabel} (Week ${row?.week_number ?? period.weekNumber}) as Stripe Verified revenue.`
+        leftAfter > 0
+          ? `Claimed ${claimedAmount} share for ${speaker} (${formatCurrency(leftAfter, claimTarget.currency)} remaining for teammate) — logged to ${period.monthLabel} (Week ${row?.week_number ?? period.weekNumber}) as Stripe Verified revenue.`
+          : `Claimed ${claimedAmount} for ${speaker} — logged to ${period.monthLabel} (Week ${row?.week_number ?? period.weekNumber}) as Stripe Verified revenue.`
       )
 
       try {
@@ -404,8 +474,12 @@ export default function UserStripePayments({ user }) {
     } catch (err) {
       console.error('Error claiming Stripe payment:', err)
       setClaimModalError(err.message || 'Could not claim this payment.')
-      // Refresh list in case someone else claimed it just before us
-      if (err.message?.toLowerCase().includes('already been claimed')) {
+      const msg = (err.message || '').toLowerCase()
+      if (
+        msg.includes('already') ||
+        msg.includes('exceeds remaining') ||
+        msg.includes('fully claimed')
+      ) {
         loadRecentPayments(true)
       }
     } finally {
@@ -415,9 +489,9 @@ export default function UserStripePayments({ user }) {
 
   const counts = useMemo(() => {
     const all = payments.length
-    const unclaimed = payments.filter((p) => !p.is_claimed).length
+    const available = payments.filter((p) => !p.is_claimed).length
     const mine = payments.filter((p) => p.claimed_by_me).length
-    return { all, unclaimed, mine }
+    return { all, available, mine }
   }, [payments])
 
   const filteredPayments = useMemo(() => {
@@ -427,10 +501,12 @@ export default function UserStripePayments({ user }) {
 
     const q = searchQuery.trim().toLowerCase()
     if (!q) return list
-    return list.filter((p) =>
-      String(p.customer_name || '').toLowerCase().includes(q) ||
-      String(p.claimed_by_name || '').toLowerCase().includes(q)
-    )
+    return list.filter((p) => {
+      const canSeeName = !p.is_claimed || p.claimed_by_me
+      const nameMatch = canSeeName && String(p.customer_name || '').toLowerCase().includes(q)
+      const claimantMatch = String(p.claimed_by_name || '').toLowerCase().includes(q)
+      return nameMatch || claimantMatch
+    })
   }, [payments, filterTab, searchQuery])
 
   const blockEvent = (e) => {
@@ -566,7 +642,7 @@ export default function UserStripePayments({ user }) {
                 <div className="usp-filter-tabs">
                   {[
                     { key: 'all', label: `All (${counts.all})` },
-                    { key: 'unclaimed', label: `Unclaimed (${counts.unclaimed})` },
+                    { key: 'unclaimed', label: `Available (${counts.available})` },
                     { key: 'mine', label: `Claimed by Me (${counts.mine})` }
                   ].map((tab) => (
                     <button
@@ -613,18 +689,32 @@ export default function UserStripePayments({ user }) {
                 {filteredPayments.map((p) => {
                   const { label, relative } = formatPaymentTime(p.paid_at)
                   const speakerName = (p.customer_name || 'Unnamed Speaker').trim()
-                  const isClaimed = Boolean(p.is_claimed)
+                  const isFullyClaimed = Boolean(p.is_claimed)
+                  const isPartiallyClaimed = Boolean(p.is_partially_claimed)
                   const claimedByMe = Boolean(p.claimed_by_me)
+                  const remaining = getRemainingAmount(p)
+                  const myShare = Number(p.my_claimed_amount || 0)
+                  const claimCount = Number(p.claim_count || (isFullyClaimed ? 1 : 0))
+                  const claimsList = Array.isArray(p.claims) ? p.claims : []
+                  const claimsSummary = claimsList
+                    .map((c) => `${c.name} (${formatCurrency(c.amount, p.currency)})`)
+                    .join(', ')
 
                   return (
                     <div key={p.transaction_id} className="usp-row">
                       <div className="usp-row-left">
-                        <div className={`usp-row-icon ${isClaimed ? 'claimed' : ''}`}>
-                          {claimedByMe ? <CheckCircle2 size={17} /> : <User size={17} />}
+                        <div className={`usp-row-icon ${isFullyClaimed ? 'claimed' : isPartiallyClaimed ? 'partial' : ''}`}>
+                          {claimedByMe ? <CheckCircle2 size={17} /> : isPartiallyClaimed ? <Split size={17} /> : <User size={17} />}
                         </div>
 
                         <div style={{ minWidth: 0 }}>
-                          <div className="usp-speaker-name">{speakerName}</div>
+                          {isFullyClaimed && !claimedByMe ? (
+                            <div className="usp-blurred-name" aria-label="Client name hidden">
+                              Protected Client Name
+                            </div>
+                          ) : (
+                            <div className="usp-speaker-name">{speakerName}</div>
+                          )}
                           <div className="usp-row-meta">
                             <span>{label}</span>
                             {relative && (
@@ -633,35 +723,80 @@ export default function UserStripePayments({ user }) {
                                 <span>{relative}</span>
                               </>
                             )}
+                            {isPartiallyClaimed && claimsSummary && (
+                              <>
+                                <span>·</span>
+                                <span className="usp-meta-split-note" title={claimsSummary}>
+                                  Split: {claimsSummary}
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
 
-                      <div className="usp-row-right">
-                        <div className="usp-amount">
-                          {formatCurrency(p.amount, p.currency)}
+                      <div className="usp-row-center">
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+                          <div className={`usp-amount ${isPartiallyClaimed ? 'partial' : ''}`}>
+                            {formatCurrency(p.amount, p.currency)}
+                          </div>
+                          {isPartiallyClaimed && (
+                            <span className="usp-remaining-pill">
+                              {formatCurrency(remaining, p.currency)} left
+                            </span>
+                          )}
                         </div>
+                      </div>
 
+                      <div className="usp-row-right">
                         {claimedByMe ? (
-                          <span className="usp-claimed-me-badge">
-                            <CheckCircle2 size={13} />
-                            <span>Claimed by You</span>
-                          </span>
-                        ) : isClaimed ? (
-                          <span className="usp-claimed-other-badge" title={`Claimed by ${p.claimed_by_name || 'Team Member'}`}>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
+                            <span className="usp-claimed-me-badge" title={claimsSummary || undefined}>
+                              <CheckCircle2 size={13} />
+                              <span>
+                                {claimCount > 1 || isPartiallyClaimed
+                                  ? `Your Share: ${formatCurrency(myShare || p.amount, p.currency)}`
+                                  : 'Claimed by You'}
+                              </span>
+                            </span>
+                            {isPartiallyClaimed && (
+                              <span className="usp-partial-wait-tag">
+                                Waiting on {formatCurrency(remaining, p.currency)}
+                              </span>
+                            )}
+                          </div>
+                        ) : isFullyClaimed ? (
+                          <span
+                            className="usp-claimed-other-badge"
+                            title={claimsSummary || `Claimed by ${p.claimed_by_name || 'Team Member'}`}
+                          >
                             <Lock size={12} />
-                            <span>Claimed by {p.claimed_by_name || 'Team Member'}</span>
+                            <span>
+                              {claimCount > 1
+                                ? `Shared (${claimCount}) · ${p.claimed_by_name || 'Team'}`
+                                : `Claimed by ${p.claimed_by_name || 'Team Member'}`}
+                            </span>
                           </span>
                         ) : (
                           <button
                             type="button"
-                            className="usp-claim-btn"
+                            className={`usp-claim-btn ${isPartiallyClaimed ? 'partial' : ''}`}
                             onClick={() => openClaimModal(p)}
                             disabled={!hasRevenueLogging}
-                            title={!hasRevenueLogging ? 'Revenue logging is disabled for your account' : 'Claim this payment as your revenue'}
+                            title={
+                              !hasRevenueLogging
+                                ? 'Revenue logging is disabled for your account'
+                                : isPartiallyClaimed
+                                  ? `Claim remaining ${formatCurrency(remaining, p.currency)} share`
+                                  : 'Claim this payment as your revenue'
+                            }
                           >
-                            <Sparkles size={13} />
-                            <span>Claim</span>
+                            {isPartiallyClaimed ? <Split size={13} /> : <Sparkles size={13} />}
+                            <span>
+                              {isPartiallyClaimed
+                                ? `Claim ${formatCurrency(remaining, p.currency)}`
+                                : 'Claim'}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -707,12 +842,34 @@ export default function UserStripePayments({ user }) {
                     </div>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <div className="usp-claim-label">Amount</div>
-                    <div className="usp-claim-amount">
-                      {formatCurrency(claimTarget.amount, claimTarget.currency)}
+                    <div className="usp-claim-label">
+                      {claimTarget.is_partially_claimed ? 'Remaining Available' : 'Total Amount'}
                     </div>
+                    <div className="usp-claim-amount">
+                      {formatCurrency(targetRemaining, claimTarget.currency)}
+                    </div>
+                    {claimTarget.is_partially_claimed && (
+                      <div className="usp-claim-total-sub">
+                        of {formatCurrency(claimTarget.amount, claimTarget.currency)} total
+                      </div>
+                    )}
                   </div>
                 </div>
+
+                {claimTarget.is_partially_claimed && Array.isArray(claimTarget.claims) && claimTarget.claims.length > 0 && (
+                  <div className="usp-existing-claims-box">
+                    <div className="usp-existing-claims-title">
+                      <Split size={12} />
+                      <span>Already Claimed Shares</span>
+                    </div>
+                    {claimTarget.claims.map((c, idx) => (
+                      <div key={idx} className="usp-existing-claim-row">
+                        <span>{c.name}</span>
+                        <strong>{formatCurrency(c.amount, claimTarget.currency)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <div className="usp-claim-meta-grid">
                   <div className="usp-claim-meta-item">
@@ -726,6 +883,117 @@ export default function UserStripePayments({ user }) {
                     </span>
                   </div>
                 </div>
+              </div>
+
+              {/* Claim Mode: Full vs Split Share */}
+              <div className="usp-field">
+                <label className="usp-field-label">
+                  <Split size={13} />
+                  <span>Claim Type</span>
+                </label>
+                <div className="usp-segmented">
+                  <button
+                    type="button"
+                    className={`usp-seg-btn ${claimType === 'full' ? 'active' : ''}`}
+                    onClick={() => {
+                      setClaimType('full')
+                      setClaimModalError(null)
+                    }}
+                    disabled={claiming}
+                  >
+                    {claimTarget.is_partially_claimed
+                      ? `Claim Remaining (${formatCurrency(targetRemaining, claimTarget.currency)})`
+                      : `Full Amount (${formatCurrency(targetRemaining, claimTarget.currency)})`}
+                  </button>
+                  <button
+                    type="button"
+                    className={`usp-seg-btn ${claimType === 'split' ? 'active' : ''}`}
+                    onClick={() => {
+                      setClaimType('split')
+                      setClaimModalError(null)
+                      if (!canSplitHalf) setSplitOption('custom')
+                    }}
+                    disabled={claiming || targetRemaining < 0.02}
+                  >
+                    Split Share
+                  </button>
+                </div>
+
+                {claimType === 'split' && (
+                  <div className="usp-split-panel">
+                    <div className="usp-split-options">
+                      <button
+                        type="button"
+                        className={`usp-split-chip ${splitOption === 'half' ? 'active' : ''}`}
+                        onClick={() => {
+                          setSplitOption('half')
+                          setClaimModalError(null)
+                        }}
+                        disabled={claiming || !canSplitHalf}
+                      >
+                        <span className="usp-split-chip-title">50 / 50 Split</span>
+                        <span className="usp-split-chip-sub">
+                          {formatCurrency(targetHalfAmount, claimTarget.currency)} each
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`usp-split-chip ${splitOption === 'custom' ? 'active' : ''}`}
+                        onClick={() => {
+                          setSplitOption('custom')
+                          setClaimModalError(null)
+                        }}
+                        disabled={claiming}
+                      >
+                        <span className="usp-split-chip-title">Custom Amount</span>
+                        <span className="usp-split-chip-sub">Enter your share</span>
+                      </button>
+                    </div>
+
+                    {splitOption === 'custom' && (
+                      <div className="usp-custom-input-wrap">
+                        <div className="usp-currency-input">
+                          <DollarSign size={14} style={{ color: 'var(--apple-text-secondary)', flexShrink: 0 }} />
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            step="0.01"
+                            min="0.01"
+                            max={targetRemaining}
+                            placeholder={`0.01 – ${targetRemaining.toFixed(2)}`}
+                            value={customAmount}
+                            onChange={(e) => {
+                              setCustomAmount(e.target.value)
+                              setClaimModalError(null)
+                            }}
+                            disabled={claiming}
+                            className="usp-custom-input"
+                            autoFocus
+                          />
+                        </div>
+                        {customAmount && !customValidation.valid && (
+                          <div className="usp-custom-error">{customValidation.error}</div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="usp-split-breakdown">
+                      <div className="usp-split-breakdown-row">
+                        <span>Your Share</span>
+                        <strong style={{ color: '#10b981' }}>
+                          {formatCurrency(previewClaimAmount, claimTarget.currency)}
+                        </strong>
+                      </div>
+                      <div className="usp-split-breakdown-row">
+                        <span>Remaining for Teammate</span>
+                        <strong style={{ color: previewRemainingAfter > 0 ? '#f59e0b' : 'var(--apple-text-secondary)' }}>
+                          {formatCurrency(previewRemainingAfter, claimTarget.currency)}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Team Selector */}
@@ -782,7 +1050,15 @@ export default function UserStripePayments({ user }) {
               <div className="usp-claim-warning">
                 <Lock size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
                 <span>
-                  Once claimed, this payment will be locked to your account as <strong>Stripe Verified</strong> revenue. Users cannot edit or unclaim it — only an Admin can reverse mistakes.
+                  {previewRemainingAfter > 0 ? (
+                    <>
+                      Your <strong>{formatCurrency(previewClaimAmount, claimTarget.currency)}</strong> share will be locked as <strong>Stripe Verified</strong> revenue. The remaining <strong>{formatCurrency(previewRemainingAfter, claimTarget.currency)}</strong> stays open for a teammate to claim within the 7-day window. Only an Admin can reverse mistakes.
+                    </>
+                  ) : (
+                    <>
+                      Once claimed, this payment will be locked to your account as <strong>Stripe Verified</strong> revenue. Users cannot edit or unclaim it — only an Admin can reverse mistakes.
+                    </>
+                  )}
                 </span>
               </div>
 
@@ -807,10 +1083,19 @@ export default function UserStripePayments({ user }) {
                 <button
                   type="submit"
                   className="usp-btn-confirm"
-                  disabled={claiming || assignedTeams.length === 0}
+                  disabled={
+                    claiming ||
+                    assignedTeams.length === 0 ||
+                    previewClaimAmount < 0.01 ||
+                    (claimType === 'split' && splitOption === 'custom' && !customValidation.valid)
+                  }
                 >
                   <CheckCircle2 size={15} />
-                  <span>{claiming ? 'Claiming...' : 'Confirm & Claim Revenue'}</span>
+                  <span>
+                    {claiming
+                      ? 'Claiming...'
+                      : `Confirm & Claim ${formatCurrency(previewClaimAmount, claimTarget.currency)}`}
+                  </span>
                 </button>
               </div>
             </form>

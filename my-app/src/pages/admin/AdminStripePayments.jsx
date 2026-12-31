@@ -184,17 +184,22 @@ export default function AdminStripePayments() {
         claimsRes.data.forEach((c) => {
           if (c.stripe_transaction_id) {
             const fullName = [c.profiles?.first_name, c.profiles?.last_name].filter(Boolean).join(' ').trim()
-            map[c.stripe_transaction_id] = {
+            if (!map[c.stripe_transaction_id]) map[c.stripe_transaction_id] = []
+            map[c.stripe_transaction_id].push({
               revenueId: c.id,
               userId: c.user_id,
+              amount: Number(c.amount || 0),
               claimedByName: fullName || c.profiles?.email || 'Team Member',
               teamName: c.teams?.name || '—',
               revenueMonth: c.revenue_month,
               weekNumber: c.week_number,
               source: c.source,
               claimedAt: c.created_at
-            }
+            })
           }
+        })
+        Object.values(map).forEach((arr) => {
+          arr.sort((a, b) => new Date(a.claimedAt || 0) - new Date(b.claimedAt || 0))
         })
         setClaimsByTxId(map)
       }
@@ -238,26 +243,31 @@ export default function AdminStripePayments() {
     }
   }, [])
 
-  async function handleAdminUnclaim(tx) {
-    const claim = claimsByTxId[tx.id]
-    if (!claim || unclaimingId) return
-    if (
-      !window.confirm(
-        `Unclaim this ${formatMoney(tx.amount, tx.currency)} payment from ${claim.claimedByName}?\n\nThis will delete the linked Stripe Verified revenue entry so the rightful user can claim it.`
-      )
-    ) {
+  async function handleAdminUnclaim(tx, singleClaim = null) {
+    const txClaims = claimsByTxId[tx.id] || []
+    if (txClaims.length === 0 || unclaimingId) return
+
+    const confirmText = singleClaim
+      ? `Unclaim ${singleClaim.claimedByName}'s ${formatMoney(singleClaim.amount, tx.currency)} share of this ${formatMoney(tx.amount, tx.currency)} payment?\n\nOnly ${singleClaim.claimedByName}'s revenue entry will be removed, freeing ${formatMoney(singleClaim.amount, tx.currency)} to be claimed again.`
+      : `Unclaim ALL ${txClaims.length > 1 ? `${txClaims.length} shares` : ''} (${formatMoney(txClaims.reduce((s, c) => s + c.amount, 0), tx.currency)}) on this payment?\n\nThis will delete the linked Stripe Verified revenue ${txClaims.length > 1 ? 'entries' : 'entry'} so the rightful user(s) can claim it.`
+
+    if (!window.confirm(confirmText)) {
       return
     }
 
-    setUnclaimingId(tx.id)
+    const busyKey = singleClaim ? singleClaim.revenueId : tx.id
+    setUnclaimingId(busyKey)
     try {
-      const { error } = await supabase.rpc('admin_unclaim_stripe_payment', {
-        p_transaction_id: tx.id
-      })
+      const rpcParams = { p_transaction_id: tx.id }
+      if (singleClaim) rpcParams.p_revenue_id = singleClaim.revenueId
+
+      const { error } = await supabase.rpc('admin_unclaim_stripe_payment', rpcParams)
       if (error) throw error
       setStatusBanner({
         type: 'success',
-        message: `Unclaimed payment from ${claim.claimedByName}. It is now available to be claimed again.`
+        message: singleClaim
+          ? `Unclaimed ${singleClaim.claimedByName}'s ${formatMoney(singleClaim.amount, tx.currency)} share. That balance is now available to claim.`
+          : `Unclaimed payment (${txClaims.map((c) => c.claimedByName).join(', ')}). It is now available to be claimed again.`
       })
       await fetchTransactions(false)
     } catch (err) {
@@ -1016,30 +1026,55 @@ export default function AdminStripePayments() {
                       </td>
 
                       <td>
-                        {claimsByTxId[tx.id] ? (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px',
-                              padding: '3px 9px',
-                              borderRadius: '999px',
-                              fontSize: '0.73rem',
-                              fontWeight: 700,
-                              background: 'rgba(16, 185, 129, 0.12)',
-                              color: '#10b981',
-                              border: '1px solid rgba(16, 185, 129, 0.25)',
-                              whiteSpace: 'nowrap'
-                            }}
-                          >
-                            <CheckCircle2 size={12} />
-                            {claimsByTxId[tx.id].claimedByName}
-                          </span>
-                        ) : (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--apple-text-secondary)', opacity: 0.7 }}>
-                            Unclaimed
-                          </span>
-                        )}
+                        {(() => {
+                          const txClaims = claimsByTxId[tx.id] || []
+                          if (txClaims.length === 0) {
+                            return (
+                              <span style={{ fontSize: '0.75rem', color: 'var(--apple-text-secondary)', opacity: 0.7 }}>
+                                Unclaimed
+                              </span>
+                            )
+                          }
+                          const claimedTotal = Math.round(txClaims.reduce((s, c) => s + Number(c.amount || 0), 0) * 100) / 100
+                          const txTotal = Math.round(Number(tx.amount || 0) * 100) / 100
+                          const remaining = Math.max(0, Math.round((txTotal - claimedTotal) * 100) / 100)
+                          const isPartial = remaining > 0
+                          const namesLabel = txClaims.length === 1
+                            ? txClaims[0].claimedByName
+                            : `${txClaims[0].claimedByName} +${txClaims.length - 1}`
+                          const tooltipText = txClaims
+                            .map((c) => `${c.claimedByName}: ${formatMoney(c.amount, tx.currency)}`)
+                            .join('\n')
+
+                          return (
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '3px' }}>
+                              <span
+                                title={tooltipText}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  padding: '3px 9px',
+                                  borderRadius: '999px',
+                                  fontSize: '0.73rem',
+                                  fontWeight: 700,
+                                  background: isPartial ? 'rgba(245, 158, 11, 0.14)' : 'rgba(16, 185, 129, 0.12)',
+                                  color: isPartial ? '#f59e0b' : '#10b981',
+                                  border: isPartial ? '1px solid rgba(245, 158, 11, 0.32)' : '1px solid rgba(16, 185, 129, 0.25)',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                <CheckCircle2 size={12} />
+                                {namesLabel}
+                              </span>
+                              {isPartial && (
+                                <span style={{ fontSize: '0.68rem', fontWeight: 600, color: '#f59e0b', paddingLeft: '4px', whiteSpace: 'nowrap' }}>
+                                  {formatMoney(remaining, tx.currency)} left
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })()}
                       </td>
 
                       <td>
@@ -1203,68 +1238,133 @@ export default function AdminStripePayments() {
               </div>
 
               {/* ── Revenue Claim Info & Admin Unclaim ── */}
-              <div
-                style={{
-                  padding: '14px 16px',
-                  borderRadius: '12px',
-                  border: claimsByTxId[selectedTx.id]
-                    ? '1px solid rgba(16, 185, 129, 0.3)'
-                    : '1px solid var(--apple-border)',
-                  background: claimsByTxId[selectedTx.id]
-                    ? 'rgba(16, 185, 129, 0.06)'
-                    : 'rgba(128, 128, 128, 0.05)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                  <span style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--apple-text-secondary)' }}>
-                    Revenue Claim Status
-                  </span>
-                  {claimsByTxId[selectedTx.id] ? (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', fontWeight: 700, color: '#10b981' }}>
-                      <CheckCircle2 size={13} /> Claimed
-                    </span>
-                  ) : (
-                    <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--apple-text-secondary)' }}>
-                      Unclaimed
-                    </span>
-                  )}
-                </div>
+              {(() => {
+                const txClaims = claimsByTxId[selectedTx.id] || []
+                const claimedTotal = Math.round(txClaims.reduce((s, c) => s + Number(c.amount || 0), 0) * 100) / 100
+                const txTotal = Math.round(Number(selectedTx.amount || 0) * 100) / 100
+                const remaining = Math.max(0, Math.round((txTotal - claimedTotal) * 100) / 100)
+                const isPartial = txClaims.length > 0 && remaining > 0
+                const isFullyClaimed = txClaims.length > 0 && remaining <= 0
 
-                {claimsByTxId[selectedTx.id] ? (
-                  <>
-                    <div style={{ fontSize: '0.84rem', color: 'var(--apple-text-primary)', lineHeight: 1.5 }}>
-                      <div><strong>Claimed By:</strong> {claimsByTxId[selectedTx.id].claimedByName}</div>
-                      <div><strong>Team:</strong> {claimsByTxId[selectedTx.id].teamName}</div>
-                      <div>
-                        <strong>Logged Period:</strong> {claimsByTxId[selectedTx.id].revenueMonth} · Week {claimsByTxId[selectedTx.id].weekNumber}
-                        {claimsByTxId[selectedTx.id].source ? ` · ${claimsByTxId[selectedTx.id].source}` : ''}
-                      </div>
+                return (
+                  <div
+                    style={{
+                      padding: '14px 16px',
+                      borderRadius: '12px',
+                      border: isFullyClaimed
+                        ? '1px solid rgba(16, 185, 129, 0.3)'
+                        : isPartial
+                          ? '1px solid rgba(245, 158, 11, 0.35)'
+                          : '1px solid var(--apple-border)',
+                      background: isFullyClaimed
+                        ? 'rgba(16, 185, 129, 0.06)'
+                        : isPartial
+                          ? 'rgba(245, 158, 11, 0.06)'
+                          : 'rgba(128, 128, 128, 0.05)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--apple-text-secondary)' }}>
+                        Revenue Claim Status
+                      </span>
+                      {isFullyClaimed ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', fontWeight: 700, color: '#10b981' }}>
+                          <CheckCircle2 size={13} /> {txClaims.length > 1 ? `Fully Claimed (${txClaims.length} shares)` : 'Claimed'}
+                        </span>
+                      ) : isPartial ? (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', fontWeight: 700, color: '#f59e0b' }}>
+                          Partially Claimed · {formatMoney(remaining, selectedTx.currency)} left
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--apple-text-secondary)' }}>
+                          Unclaimed
+                        </span>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      className="sp-btn"
-                      onClick={() => handleAdminUnclaim(selectedTx)}
-                      disabled={unclaimingId === selectedTx.id}
-                      style={{
-                        borderColor: 'rgba(239, 68, 68, 0.4)',
-                        color: '#ef4444',
-                        background: 'rgba(239, 68, 68, 0.08)',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <RotateCcw size={14} />
-                      {unclaimingId === selectedTx.id ? 'Unclaiming...' : 'Unclaim Payment (Remove Revenue Entry)'}
-                    </button>
-                  </>
-                ) : (
-                  <div style={{ fontSize: '0.8rem', color: 'var(--apple-text-secondary)' }}>
-                    No user has claimed this Stripe payment yet.
+
+                    {txClaims.length > 0 ? (
+                      <>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          {txClaims.map((claim) => (
+                            <div
+                              key={claim.revenueId}
+                              style={{
+                                padding: '10px 12px',
+                                borderRadius: '10px',
+                                background: 'var(--apple-card-bg)',
+                                border: '1px solid var(--apple-border)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '6px'
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                                <strong style={{ fontSize: '0.86rem', color: 'var(--apple-text-primary)' }}>
+                                  {claim.claimedByName}
+                                </strong>
+                                <span style={{ fontSize: '0.86rem', fontWeight: 800, color: '#10b981', fontVariantNumeric: 'tabular-nums' }}>
+                                  {formatMoney(claim.amount, selectedTx.currency)}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '0.76rem', color: 'var(--apple-text-secondary)', lineHeight: 1.45 }}>
+                                Team: <strong style={{ color: 'var(--apple-text-primary)' }}>{claim.teamName}</strong> · {claim.revenueMonth} · Week {claim.weekNumber}
+                                {claim.source ? ` · ${claim.source}` : ''}
+                              </div>
+                              <button
+                                type="button"
+                                className="sp-btn"
+                                onClick={() => handleAdminUnclaim(selectedTx, claim)}
+                                disabled={Boolean(unclaimingId)}
+                                style={{
+                                  marginTop: '2px',
+                                  padding: '5px 10px',
+                                  fontSize: '0.75rem',
+                                  borderColor: 'rgba(239, 68, 68, 0.35)',
+                                  color: '#ef4444',
+                                  background: 'rgba(239, 68, 68, 0.06)',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <RotateCcw size={12} />
+                                {unclaimingId === claim.revenueId
+                                  ? 'Unclaiming...'
+                                  : txClaims.length > 1
+                                    ? `Unclaim ${claim.claimedByName}'s Share`
+                                    : 'Unclaim Payment (Remove Revenue Entry)'}
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+
+                        {txClaims.length > 1 && (
+                          <button
+                            type="button"
+                            className="sp-btn"
+                            onClick={() => handleAdminUnclaim(selectedTx, null)}
+                            disabled={Boolean(unclaimingId)}
+                            style={{
+                              borderColor: 'rgba(239, 68, 68, 0.45)',
+                              color: '#ef4444',
+                              background: 'rgba(239, 68, 68, 0.1)',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <RotateCcw size={14} />
+                            {unclaimingId === selectedTx.id ? 'Unclaiming All...' : `Unclaim All ${txClaims.length} Shares`}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <div style={{ fontSize: '0.8rem', color: 'var(--apple-text-secondary)' }}>
+                        No user has claimed this Stripe payment yet.
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                )
+              })()}
 
               {selectedTx.raw_metadata && Object.keys(selectedTx.raw_metadata).length > 0 && (
                 <div>
