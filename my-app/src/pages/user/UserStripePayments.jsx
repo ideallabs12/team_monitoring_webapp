@@ -19,7 +19,8 @@ import {
   Users,
   Link2,
   Split,
-  DollarSign
+  DollarSign,
+  Mail
 } from 'lucide-react'
 import './UserStripePayments.css'
 
@@ -504,8 +505,9 @@ export default function UserStripePayments({ user }) {
     return list.filter((p) => {
       const canSeeName = !p.is_claimed || p.claimed_by_me
       const nameMatch = canSeeName && String(p.customer_name || '').toLowerCase().includes(q)
+      const emailMatch = p.claimed_by_me && String(p.customer_email || '').toLowerCase().includes(q)
       const claimantMatch = String(p.claimed_by_name || '').toLowerCase().includes(q)
-      return nameMatch || claimantMatch
+      return nameMatch || emailMatch || claimantMatch
     })
   }, [payments, filterTab, searchQuery])
 
@@ -714,6 +716,12 @@ export default function UserStripePayments({ user }) {
                             </div>
                           ) : (
                             <div className="usp-speaker-name">{speakerName}</div>
+                          )}
+                          {claimedByMe && p.customer_email && (
+                            <div className="usp-speaker-email" title={p.customer_email}>
+                              <Mail size={12} style={{ flexShrink: 0 }} />
+                              <span>{p.customer_email}</span>
+                            </div>
                           )}
                           <div className="usp-row-meta">
                             <span>{label}</span>

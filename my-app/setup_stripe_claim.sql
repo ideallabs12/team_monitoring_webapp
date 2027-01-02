@@ -17,7 +17,8 @@
 --      Stripe's `paid_at` date, even across month boundaries.
 --   5. Privacy: speaker name stays visible while a balance remains so the
 --      co-claimant can find and claim their share, and is masked from
---      non-claimants as soon as 100% of the payment is claimed.
+--      non-claimants as soon as 100% of the payment is claimed. Speaker email
+--      is only returned to users who have claimed a share of that payment.
 --   6. Regular users cannot edit, delete, or forge Stripe-verified revenue rows;
 --      Admins/Executives can unclaim an individual share OR the entire payment
 --      via `admin_unclaim_stripe_payment(p_transaction_id, p_revenue_id)`.
@@ -100,6 +101,7 @@ CREATE OR REPLACE FUNCTION public.get_user_recent_stripe_payments()
 RETURNS TABLE (
   transaction_id UUID,
   customer_name TEXT,
+  customer_email TEXT,
   amount NUMERIC,
   currency TEXT,
   paid_at TIMESTAMPTZ,
@@ -181,6 +183,11 @@ BEGIN
       THEN NULL::TEXT
       ELSE COALESCE(NULLIF(TRIM(st.customer_name), ''), 'Unnamed Speaker')
     END AS customer_name,
+    CASE
+      WHEN COALESCE(ca.claimed_by_me, false)
+      THEN NULLIF(TRIM(st.customer_email), '')
+      ELSE NULL::TEXT
+    END AS customer_email,
     ROUND(st.amount::numeric, 2) AS amount,
     COALESCE(st.currency, 'USD') AS currency,
     st.paid_at,
@@ -232,6 +239,7 @@ RETURNS TABLE (
   remaining_amount NUMERIC,
   is_split BOOLEAN,
   customer_name TEXT,
+  customer_email TEXT,
   claimed_at TIMESTAMPTZ
 )
 LANGUAGE plpgsql
@@ -305,6 +313,7 @@ BEGIN
   SELECT
     st.id,
     st.customer_name,
+    st.customer_email,
     ROUND(st.amount::numeric, 2) AS amount,
     COALESCE(st.currency, 'USD') AS currency,
     st.paid_at,
@@ -462,6 +471,7 @@ BEGIN
     v_new_remaining,
     v_is_split,
     v_client_name,
+    NULLIF(TRIM(v_tx.customer_email), ''),
     v_created_at;
 END;
 $$;

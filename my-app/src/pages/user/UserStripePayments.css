@@ -312,6 +312,23 @@
   text-overflow: ellipsis;
 }
 
+.usp-speaker-email {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--apple-accent-blue);
+  margin-bottom: 3px;
+}
+
+.usp-speaker-email span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .usp-blurred-name {
   display: inline-block;
   font-size: 0.92rem;
